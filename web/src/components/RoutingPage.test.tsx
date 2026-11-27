@@ -31,6 +31,8 @@ const base: RoutingView = {
 }
 let current: RoutingView
 const lastPut = () => mocks.send.mock.calls.at(-1)?.[2]
+// The add form is closed until its tier's "Add candidate" button opens it.
+const openAddForm = async () => fireEvent.click(await screen.findByRole("button", { name: "Add candidate" }))
 
 beforeEach(() => {
   current = structuredClone(base)
@@ -62,7 +64,8 @@ test("reorders candidates and saves the whole config", async () => {
 
 test("adds a candidate to a tier", async () => {
   render(<RoutingPage dir="/repo" />)
-  fireEvent.change(await screen.findByLabelText("Add candidate model"), { target: { value: "opus" } })
+  await openAddForm()
+  fireEvent.change(screen.getByLabelText("Add candidate model"), { target: { value: "opus" } })
   fireEvent.click(screen.getByRole("button", { name: "Add candidate" }))
   await waitFor(() => expect(mocks.send).toHaveBeenCalled())
   expect(lastPut().tiers.fast).toEqual(["claude:haiku", "pi:openai-codex/gpt-6-luna", "claude:opus"])
@@ -70,7 +73,8 @@ test("adds a candidate to a tier", async () => {
 
 test("the harness pickers offer the served list, configured names included", async () => {
   render(<RoutingPage dir="/repo" />)
-  const picker = await screen.findByLabelText("Add candidate harness")
+  await openAddForm()
+  const picker = screen.getByLabelText("Add candidate harness")
   expect(Array.from(picker.querySelectorAll("option")).map(o => o.textContent)).toEqual(["claude", "pi", "codex", "Claude API"])
   fireEvent.change(picker, { target: { value: "Claude API" } })
   fireEvent.change(screen.getByLabelText("Add candidate model"), { target: { value: "sonnet@85" } })
@@ -91,12 +95,51 @@ test("a candidate picks its effort from its harness's served list", async () => 
 
 test("adding a candidate sends the effort chosen for it", async () => {
   render(<RoutingPage dir="/repo" />)
-  fireEvent.change(await screen.findByLabelText("Add candidate harness"), { target: { value: "Claude API" } })
+  await openAddForm()
+  fireEvent.change(screen.getByLabelText("Add candidate harness"), { target: { value: "Claude API" } })
   fireEvent.change(screen.getByLabelText("Add candidate model"), { target: { value: "sonnet" } })
   fireEvent.change(screen.getByLabelText("Add candidate effort"), { target: { value: "fast" } })
   fireEvent.click(screen.getByRole("button", { name: "Add candidate" }))
   await waitFor(() => expect(mocks.send).toHaveBeenCalled())
   expect(lastPut().tiers.fast).toEqual(["claude:haiku", "pi:openai-codex/gpt-6-luna", "Claude API:sonnet#fast"])
+})
+
+test("the add form stays closed until its tier's Add candidate button opens it", async () => {
+  render(<RoutingPage dir="/repo" />)
+  await screen.findByRole("heading", { name: "fast" })
+  expect(screen.queryByLabelText("Add candidate model")).toBeNull()
+  await openAddForm()
+  expect(screen.getByLabelText("Add candidate model")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Add candidate" })).toBeTruthy() // the submit button; the trigger is gone
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy()
+})
+
+test("the add form takes focus when it opens", async () => {
+  render(<RoutingPage dir="/repo" />)
+  await openAddForm()
+  expect(document.activeElement).toBe(screen.getByLabelText("Add candidate harness"))
+})
+
+test("Cancel and Escape close the add form without saving", async () => {
+  render(<RoutingPage dir="/repo" />)
+  await openAddForm()
+  fireEvent.change(screen.getByLabelText("Add candidate model"), { target: { value: "opus" } })
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  expect(screen.queryByLabelText("Add candidate model")).toBeNull()
+  await openAddForm()
+  expect(screen.getByLabelText("Add candidate model")).toHaveProperty("value", "")
+  fireEvent.keyDown(screen.getByLabelText("Add candidate model"), { key: "Escape" })
+  expect(screen.queryByLabelText("Add candidate model")).toBeNull()
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+test("a saved candidate closes the add form", async () => {
+  render(<RoutingPage dir="/repo" />)
+  await openAddForm()
+  fireEvent.change(screen.getByLabelText("Add candidate model"), { target: { value: "opus" } })
+  fireEvent.click(screen.getByRole("button", { name: "Add candidate" }))
+  await waitFor(() => expect(mocks.send).toHaveBeenCalled())
+  await waitFor(() => expect(screen.queryByLabelText("Add candidate model")).toBeNull())
 })
 
 test("creates a tier with its first candidate", async () => {

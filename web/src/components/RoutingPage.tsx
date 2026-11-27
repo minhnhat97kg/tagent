@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type FocusEvent, type FormEvent } from "react"
+import { Fragment, useId, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent } from "react"
 import { ArrowDown, ArrowRight, ArrowUp, GripVertical, Plus, Trash2 } from "lucide-react"
 import { api, send } from "@/api"
 import { Meter } from "@/components/panels/OverviewPanel"
@@ -130,7 +130,8 @@ export function RoutingPage({ dir }: { dir: string }) {
   </section>
 }
 
-// TierCard is one tier: a node chart of its flow, candidates in priority order (drag, buttons or remove), and the add form.
+// TierCard is one tier: a node chart of its flow, candidates in priority order (drag, buttons or remove), and the add form,
+// which stays closed until "Add candidate" opens it. Each tier card holds its own open state.
 // The flow text stays in the DOM for screen readers; the chart is decorative.
 function TierCard({ tier: t, view, busy, models, setRefs, onDelete }: {
   tier: RoutingTier; view: RoutingView; busy: boolean; models: Record<string, string[]> | null
@@ -138,6 +139,7 @@ function TierCard({ tier: t, view, busy, models, setRefs, onDelete }: {
 }) {
   const refs = t.candidates.map(c => c.ref)
   const dragFrom = useRef<number | null>(null)
+  const [adding, setAdding] = useState(false)
   const move = (from: number, to: number) => { if (!busy && from !== to) void setRefs(reorder(refs, from, to)) }
   return <section aria-label={`Tier ${t.name}`} className="flex flex-col gap-2 rounded-lg border p-3">
     <header className="flex items-center gap-2">
@@ -210,19 +212,25 @@ function TierCard({ tier: t, view, busy, models, setRefs, onDelete }: {
       })}
     </ol>
     {t.reason && <p className="text-[11.5px] text-brand-ink">{t.selected ? `Skipped for quota: ${t.reason}` : t.reason}</p>}
-    <div><CandidateForm label="Add candidate" disabled={busy} harnesses={view.harnesses} efforts={view.efforts} models={models} onSubmit={(_, ref) => setRefs([...refs, ref])} /></div>
+    <div>{adding
+      ? <CandidateForm label="Add candidate" disabled={busy} harnesses={view.harnesses} efforts={view.efforts} models={models} onCancel={() => setAdding(false)}
+        onSubmit={async (_, ref) => { const saved = await setRefs([...refs, ref]); if (saved) setAdding(false); return saved }} />
+      : <Button type="button" size="xs" variant="ghost" aria-expanded={false} disabled={busy} onClick={() => setAdding(true)}><Plus />Add candidate</Button>}
+    </div>
   </section>
 }
 
 // Harness, model and an optional name: a candidate to add, or the first candidate of a new tier.
-// onSubmit returns whether it saved; a saved form clears itself.
-function CandidateForm({ label, withName, disabled, harnesses, efforts, models, onSubmit }: {
+// onSubmit returns whether it saved; a saved form clears itself. With onCancel the form is dismissable:
+// it takes focus when it opens, Esc or Cancel calls onCancel.
+function CandidateForm({ label, withName, disabled, harnesses, efforts, models, onCancel, onSubmit }: {
   label: string
   withName?: boolean
   disabled: boolean
   harnesses: string[]
   efforts: Record<string, string[]>
   models: Record<string, string[]> | null
+  onCancel?: () => void
   onSubmit: (name: string, ref: string) => Promise<boolean>
 }) {
   const [name, setName] = useState("")
@@ -236,11 +244,14 @@ function CandidateForm({ label, withName, disabled, harnesses, efforts, models, 
     e.preventDefault()
     if (await onSubmit(name.trim(), withEffort(`${harness}:${model.trim()}`, effort))) { setName(""); setModel(""); setEffort("") }
   }
-  return <form onSubmit={submit} className="flex flex-wrap items-end gap-2 text-[12px]">
+  function dismiss(e: KeyboardEvent<HTMLFormElement>) {
+    if (e.key === "Escape" && onCancel) { e.preventDefault(); onCancel() }
+  }
+  return <form onSubmit={submit} onKeyDown={dismiss} className="flex flex-wrap items-end gap-2 text-[12px]">
     {withName && <label className="font-medium">Tier name
       <input aria-label="Tier name" className={`${fieldClass} ml-1 w-40`} disabled={disabled} value={name} onChange={e => setName(e.target.value)} /></label>}
     <label className="font-medium">Harness
-      <select aria-label={`${label} harness`} className={`${fieldClass} ml-1`} disabled={disabled} value={harness} onChange={e => { setHarness(e.target.value); setEffort("") }}>
+      <select aria-label={`${label} harness`} autoFocus={!!onCancel} className={`${fieldClass} ml-1`} disabled={disabled} value={harness} onChange={e => { setHarness(e.target.value); setEffort("") }}>
         {harnesses.map(h => <option key={h} value={h}>{h}</option>)}
       </select></label>
     {levels.length > 0 && <label className="font-medium">Effort
@@ -252,6 +263,7 @@ function CandidateForm({ label, withName, disabled, harnesses, efforts, models, 
       <input aria-label={`${label} model`} list={listId} className={`${fieldClass} ml-1 w-56`} disabled={disabled} value={model} placeholder="model id[@until]" onChange={e => setModel(e.target.value)} />
       <datalist id={listId}>{list.map(m => <option key={m} value={m} />)}</datalist></label>
     <Button type="submit" size="xs" variant="outline" disabled={disabled || !model.trim() || (!!withName && !name.trim())}><Plus />{label}</Button>
+    {onCancel && <Button type="button" size="xs" variant="ghost" onClick={onCancel}>Cancel</Button>}
   </form>
 }
 

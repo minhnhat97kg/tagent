@@ -8,6 +8,8 @@ The web routing page presents tiers as a left-to-right node canvas. Selectable r
 shows the running candidate, spill thresholds and roles on tier nodes; zoom, fit and pan
 controls help navigate. Candidate ordering and all settings remain editable in the tier controls
 below the canvas, with changes saved immediately.
+Each tier ends with an **Add candidate** button; its harness, effort and model form opens only from
+that button, and closes after Add, on Cancel or on Esc.
 
 Three layers:
 
