@@ -1,10 +1,10 @@
-.PHONY: build install reload test fmt vet clean update-frames web
+.PHONY: build install reload test fmt vet clean update-frames web hooks unhooks
 
 BIN := bin/tagent
 
+# Build to a temp file and rename, so a failed build never leaves a broken bin/tagent.
 build:
-	go build -o $(BIN) ./cmd/tagent
-	@if [ "$$(uname -s)" = Darwin ]; then codesign --force --sign - $(BIN); fi
+	go build -o $(BIN).new ./cmd/tagent && { [ "$$(uname -s)" != Darwin ] || codesign --force --sign - $(BIN).new; } && mv -f $(BIN).new $(BIN) || { rm -f $(BIN).new; exit 1; }
 
 BIN_DIR ?= $(HOME)/.local/bin
 # install.sh checkout that ~/.tmux.conf loads the plugin from
@@ -33,6 +33,21 @@ fmt:
 
 vet:
 	go vet ./...
+
+# Autobuild: a git reference-transaction hook (shared by every worktree, via the common dir)
+# runs scripts/autobuild.sh when main moves. Disable per shell with TAGENT_NO_AUTOBUILD=1.
+hooks:
+	@hook=$$(git rev-parse --git-common-dir)/hooks/reference-transaction; \
+	[ -z "$$(git config core.hooksPath)" ] || { echo "make hooks: core.hooksPath is set; install the hook there by hand"; exit 1; }; \
+	if [ -e "$$hook" ] && ! grep -q '# tagent-autobuild' "$$hook"; then echo "make hooks: $$hook exists and is not ours; not overwriting"; exit 1; fi; \
+	main=$$(cd "$$(git rev-parse --git-common-dir)/.." && pwd -P); \
+	mkdir -p "$$(dirname "$$hook")"; \
+	printf '%s\n' '#!/bin/sh' '# tagent-autobuild' "[ -f '$$main/scripts/autobuild-hook.sh' ] || exit 0" "exec sh '$$main/scripts/autobuild-hook.sh' \"\$$@\"" > "$$hook"; \
+	chmod +x "$$hook"; echo "make hooks: installed $$hook"
+
+unhooks:
+	@hook=$$(git rev-parse --git-common-dir)/hooks/reference-transaction; \
+	if [ -e "$$hook" ] && grep -q '# tagent-autobuild' "$$hook"; then rm -f "$$hook"; echo "make unhooks: removed $$hook"; fi
 
 # Re-capture every golden frame. Only run after checking the frames by eye.
 update-frames: build

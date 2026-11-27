@@ -3,6 +3,8 @@
 #   scripts/ship.sh "commit message"   (no message needed when there is nothing to commit)
 # It commits every change in the checkout, so check `git status` first when others share it.
 set -eu
+# ship builds and reloads itself below; keep the autobuild hook (see Makefile hooks) quiet for its git commands.
+export TAGENT_NO_AUTOBUILD=1
 msg=${1:-}
 cd "$(dirname "$0")/.."
 

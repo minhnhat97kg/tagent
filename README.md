@@ -630,11 +630,21 @@ Add your own pane without rebuilding: drop an HTML file into `~/.config/tagent/u
 make build && tagent reload   # build + reload the running sidebars/scraper
 scripts/ship.sh "message"     # verify, commit all changes, merge into main, build, restart web + reload
 make test
+make hooks                    # once per clone: rebuild + reinstall the main checkout when main changes (see Autobuild)
 make update-frames                # re-capture the sidebar's golden frames (check them by eye first)
 ```
 
 tmux ≥ 2.9 is required because the query layer uses `#{q:…}` to escape `|` in
 user data; verified on tmux 3.7b.
+
+### Autobuild
+
+`make hooks` installs a git `reference-transaction` hook in the repo's common git dir, so every worktree shares it. When `main` moves (merge, `git fetch . branch:main`, a commit on main) or the branch checked out in the main checkout gets a commit, it starts `scripts/autobuild.sh` in the background. That runs `make install` from the main checkout (never from a worktree), so you do not need to run it by hand.
+
+- Commits in a row share one build (3 s debounce). A change that lands during a build gets one more build afterwards. A lock (a symlink holding the builder's pid, taken with `ln -s`) keeps one build at a time.
+- The log is `~/.local/state/tagent/autobuild.log` (last 500 lines kept). A failed build is logged and shows a tmux message; the binary is only replaced once the new one is built and signed (`make build` builds `bin/tagent.new` and renames it), so a failed build leaves the running binary alone.
+- Off for one shell: `TAGENT_NO_AUTOBUILD=1`. It is also skipped when `CI` or `GITHUB_ACTIONS` is set, so test runs and CI never trigger it. `make unhooks` removes the hook; `make hooks` refuses to overwrite a hook it did not write, and it does not support a `core.hooksPath` setting.
+- `scripts/ship.sh` exports `TAGENT_NO_AUTOBUILD=1` because it builds and reloads on its own.
 
 ## Origin
 
