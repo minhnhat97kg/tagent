@@ -194,6 +194,7 @@ export default function App() {
   const usagePane = <OverviewPanel className="min-h-0 flex-1 overflow-y-auto" days={usageDays} onDays={setUsageDays} overview={overview} />
   const agentsPane = <AgentsPanel className="min-h-0 flex-1" ordered={dirAgents} byTask={byTask} onToggleTask={toggleByTask} onSelect={select} selPane={agent?.pane} />
   const tasksPane = <TasksColumn proj={proj} dir={dir} reload={projPoll.reload} />
+  const memoryPane = <MemoryPage dir={dir ?? ""} compact={state?.compact} />
   const chatPane = agent ? <AgentView key={agent.pane} agent={agent} project={proj} />
     : routeAgent ? state ? <ChatEmpty className="p-6 text-muted-foreground">Agent not found. <a href="#/" className="text-foreground underline">Home</a></ChatEmpty> : null
     : <ChatEmpty className="flex min-h-0 flex-1 items-center justify-center rounded-lg border bg-card text-sm text-muted-foreground">Pick an agent</ChatEmpty>
@@ -201,14 +202,14 @@ export default function App() {
   let main
   const extPanes = Object.fromEntries((exts ?? []).map(e => [extId(e.name), <CustomPane key={e.name} info={e} reload={() => void extPoll.reload()} />]))
   if (home) main = <HomeLayout saved={shown} onChange={changePanes} onRemove={removeFromLayout} compact={state?.compact} tab={phoneTab} onTab={setPhoneTab} tabSlot={tabSlot}
-    panes={{ agents: agentsPane, usage: usagePane, chat: chatPane, tasks: tasksPane, ...extPanes }} />
-  else if (route.page === "pane") main = maxed(route.pane, extName(route.pane) ? extPanes[route.pane] ?? <div className="p-6 text-sm text-muted-foreground">{exts ? "No custom pane by that name." : null}</div> : route.pane === "usage" ? usagePane : route.pane === "chat" ? chatPane : tasksPane)
+    panes={{ agents: agentsPane, usage: usagePane, chat: chatPane, tasks: tasksPane, memory: memoryPane, ...extPanes }} />
+  else if (route.page === "pane") main = maxed(route.pane, extName(route.pane) ? extPanes[route.pane] ?? <div className="p-6 text-sm text-muted-foreground">{exts ? "No custom pane by that name." : null}</div> : route.pane === "usage" ? usagePane : route.pane === "chat" ? chatPane : route.pane === "memory" ? memoryPane : route.pane === "agents" ? agentsPane : tasksPane)
   else if (route.page === "agents") main = withAgents(minimizable("agents", <AgentsPage key={dir} dir={dir} onDirty={setUnsaved} />))
   else if (route.page === "flows") main = maxed("workflows", <WorkflowsPage key={dir + rawRoute} dir={dir} initial={route.name} onDirty={setUnsaved} />)
   else if (route.page === "run") main = maxed("workflows", <RunPage key={(runDir ?? dir) + route.ticket} dir={runDir ?? dir} id={route.ticket} />)
   else if (route.page === "boardConfig") main = maxed("workflows", <BoardConfigPage key={dir} dir={dir} onDirty={setUnsaved} />)
   else if (route.page === "routing") main = <RoutingPage key={dir} dir={dir} />
-  else if ((route as {page:string}).page === "memory") main = <MemoryPage dir={dir ?? ""} />
+  else if ((route as {page:string}).page === "memory") main = memoryPane
   else if (route.page === "custom") main = <CustomPage exts={exts ?? []} name={route.name} reload={() => void extPoll.reload()} />
   else if (route.page === "settings") main = route.tab === "workspaces" ? <WorkspaceSettings onAddWorkspace={() => setAddWorkspace(true)} />
     : route.tab === "device" ? <DeviceSettings theme={webTheme} onTheme={setWebTheme} onResetLayout={resetPanes} />
@@ -229,7 +230,7 @@ export default function App() {
           <div className="min-w-0 flex-1 overflow-hidden [&_button]:max-w-full"><ProjectSelect value={dir} projects={state?.projects ?? []} onChange={(d) => { setDir(d); setPicked(undefined); nav("/") }} onAdd={() => setAddWorkspace(true)} /></div>
           <div ref={setTabSlot} className="flex shrink-0 md:hidden" />
           <div className="ml-auto flex items-center gap-1 max-md:flex-1 max-md:justify-end">
-            {panes.length > 0 && <a href="#/custom" className="max-md:hidden px-1.5 text-[13px] text-muted-foreground hover:text-foreground">Custom</a>}
+            <a href="#/memory" className="max-md:hidden px-1.5 text-[13px] text-muted-foreground hover:text-foreground">Memory</a>{panes.length > 0 && <a href="#/custom" className="max-md:hidden px-1.5 text-[13px] text-muted-foreground hover:text-foreground">Custom</a>}
             <PaneMenu shown={panesOf(shown)} exts={exts ?? []} onAdd={addToLayout} onChanged={extPoll.reload} />
             <Notifications items={notices} dir={dir ?? ''} onOpen={openNotice} />
             <Button size="sm" className="max-sm:size-8" onClick={() => setNewOpen(true)}><Plus /> <span className="hidden sm:inline">New agent</span></Button>
@@ -240,7 +241,7 @@ export default function App() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className="max-sm:size-8 md:hidden" aria-label="More" title="More"><Menu /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => nav('/agents')}>Agents</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => nav('/memory')}>Memory</DropdownMenuItem><DropdownMenuItem onSelect={() => nav('/agents')}>Agents</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => nav('/workflows')}>Workflows</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setWebTheme(nextTheme[webTheme])}>Theme: {webTheme}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => nav('/settings')}>Settings</DropdownMenuItem>

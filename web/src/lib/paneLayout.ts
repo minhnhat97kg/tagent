@@ -17,8 +17,11 @@ export type Rect = { left: number; top: number; width: number; height: number }
 // A path leads from the root to a node by child indexes; [] is the whole layout.
 export type Path = number[]
 
-export const PANES: PaneId[] = ["agents", "usage", "chat", "tasks"]
-export const TITLES: Record<string, string> = { agents: "Agents", usage: "Usage", chat: "Chat", tasks: "Tasks" }
+// Built-in panes. Memory is opt-in from the pane menu, so the default layout keeps its four panes.
+export const PANES: PaneId[] = ["agents", "usage", "chat", "tasks", "memory"]
+// The four panes every saved layout before Memory held; older layouts are read against these.
+const LEGACY: PaneId[] = ["agents", "usage", "chat", "tasks"]
+export const TITLES: Record<string, string> = { agents: "Agents", usage: "Usage", chat: "Chat", tasks: "Tasks", memory: "Memory" }
 export const extId = (name: string) => `ext:${name}`
 // extName is the custom pane's name, or undefined for a built-in (or anything else).
 export const extName = (id: PaneId) => (/^ext:[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id) ? id.slice(4) : undefined)
@@ -27,7 +30,7 @@ export const DEFAULT_LAYOUT: Split = {
   axis: "x", sizes: [0.22, 0.43, 0.35],
   children: [{ axis: "y", sizes: [0.65, 0.35], children: ["agents", "usage"] }, "chat", "tasks"],
 }
-const MIN_WIDTH: Record<string, number> = { agents: 220, usage: 220, chat: 220, tasks: 280 }
+const MIN_WIDTH: Record<string, number> = { agents: 220, usage: 220, chat: 220, tasks: 280, memory: 280 }
 const minWidth = (id: PaneId) => MIN_WIDTH[id] ?? 220
 export const MIN_HEIGHT = 128
 export const SHUT_HEIGHT = 32 // the reopen button of a shut Usage
@@ -317,7 +320,7 @@ const isFractions = (v: unknown, n: number): v is number[] =>
   Array.isArray(v) && v.length === n && v.every(x => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1)
   && Math.abs(sum(v) - 1) < 0.01
 
-const isPanes = (v: unknown): v is PaneId[] => Array.isArray(v) && v.length === PANES.length && PANES.every(id => v.includes(id))
+const isPanes = (v: unknown): v is PaneId[] => Array.isArray(v) && v.length === LEGACY.length && LEGACY.every(id => v.includes(id))
 
 // A saved node is usable when only a stacked Usage has no size.
 function isNode(v: unknown): v is Layout {
@@ -326,7 +329,7 @@ function isNode(v: unknown): v is Layout {
   return (s?.axis === "x" || s?.axis === "y") && Array.isArray(s.children) && s.children.length > 0 && isFractions(s.sizes, s.children.length)
     && s.children.every((c, i) => isNode(c) && (s.sizes[i]! > 0 || (s.axis === "y" && c === "usage")))
 }
-// Panes appear once each. A v:4 layout may lack built-in panes or hold custom ones; the older kinds hold all four.
+// Panes appear once each. A v:4 layout may lack built-in panes (Memory is opt-in) or hold custom ones; the older kinds hold all four.
 const once = (ids: PaneId[]) => new Set(ids).size === ids.length
 const usable = (v: unknown, all = true): Layout | undefined => (isNode(v) && (all ? isPanes(panesOf(v)) : once(panesOf(v))) ? normalize(v) : undefined)
 
@@ -342,7 +345,7 @@ function fromColumns(columns: unknown): Layout | undefined {
 // v:2 had three columns, the first with two rows, and an optional order of the panes in those four places.
 function fromV2(s: { cols?: unknown; left?: unknown; order?: unknown }): Layout | undefined {
   if (!isFractions(s.cols, 3) || !isFractions(s.left, 2)) return undefined
-  const [a, b, c, d] = (isPanes(s.order) ? s.order : PANES) as [PaneId, PaneId, PaneId, PaneId]
+  const [a, b, c, d] = (isPanes(s.order) ? s.order : LEGACY) as [PaneId, PaneId, PaneId, PaneId]
   // Any pane could be shut in the lower left place; now only Usage can.
   const open = [a, b].every((id, i) => (s.left as number[])[i]! > 0 || id === "usage")
   return fromColumns([

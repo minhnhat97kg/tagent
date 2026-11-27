@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { api } from "@/api"
+import { MemoryPage } from "./MemoryPage"
+
+vi.mock("@/api", () => ({ api: vi.fn(), post: vi.fn(), send: vi.fn(), act: (p: Promise<unknown>) => p }))
+
+const node = (id: string, label: string, extra: Record<string, unknown> = {}) => ({ scope: "repo", node: { id, label, kind: "text", content: "", tags: [], ...extra } })
+const data = (nodes: unknown[], links: unknown[] = []) => ({ nodes, links })
+
+beforeEach(() => {
+  vi.mocked(api).mockReset()
+  vi.spyOn(window, "confirm").mockReturnValue(true)
+})
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+test("an empty scope shows a friendly guide to add nodes", async () => {
+  vi.mocked(api).mockResolvedValue(data([]))
+  render(<MemoryPage dir="/repo" />)
+  expect(await screen.findByText(/No memory nodes in this scope yet/)).toBeTruthy()
+  expect(screen.getByText("tagent memory add-node")).toBeTruthy()
+})
+
+test("a load failure is reported, not hidden", async () => {
+  vi.mocked(api).mockRejectedValue(new Error("boom"))
+  render(<MemoryPage dir="/repo" />)
+  expect(await screen.findByRole("alert")).toBeTruthy()
+  expect(screen.getByRole("alert").textContent).toContain("boom")
+})
+
+test("search and tag filters narrow the list", async () => {
+  vi.mocked(api).mockResolvedValue(data([
+    node("a", "Alpha", { tags: ["design"] }),
+    node("b", "Beta", { tags: ["ops"] }),
+  ]))
+  render(<MemoryPage dir="/repo" />)
+  await screen.findByRole("button", { name: "Alpha" })
+  fireEvent.click(screen.getByRole("button", { name: "#ops" }))
+  expect(screen.queryByRole("button", { name: "Alpha" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "#ops" }))
+  fireEvent.change(screen.getByLabelText("Search memory"), { target: { value: "zzz" } })
+  expect(screen.getByText("No nodes match.")).toBeTruthy()
+})
+
+test("a broken file node is marked in the list and on its page", async () => {
+  vi.mocked(api).mockResolvedValue(data([node("f", "Notes", { kind: "file", ref: "gone.md" })].map(h => ({ ...h, broken_ref: true }))))
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: /Notes/ }))
+  expect(await screen.findByText(/Broken file reference/)).toBeTruthy()
+})
+
+test("content is shown as text: raw HTML and script are not rendered", async () => {
+  const hostile = "<script>window.__pwned = true</script>\n\n**bold** <img src=x onerror=\"window.__pwned = true\">"
+  vi.mocked(api).mockResolvedValue(data([node("t", "Doc", { content: hostile })]))
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: "Doc" }))
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }))
+  await waitFor(() => expect(document.querySelector("script")).toBeNull())
+  expect(document.querySelector("img[onerror]")).toBeNull()
+  expect((window as unknown as { __pwned?: boolean }).__pwned).toBeUndefined()
+  expect(document.querySelector("strong")?.textContent).toBe("bold")
+})
+
+test("a failed save is reported and the draft is kept", async () => {
+  vi.mocked(api).mockResolvedValueOnce(data([])).mockRejectedValueOnce(new Error("disk full"))
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: "New" }))
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Idea" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  expect(await screen.findByText("Not saved: disk full")).toBeTruthy()
+  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Idea")
+})
+
+test("deleting a node asks first and removes it only when confirmed", async () => {
+  vi.mocked(api).mockResolvedValueOnce(data([node("a", "Alpha")])).mockResolvedValueOnce(undefined).mockResolvedValueOnce(data([]))
+  vi.mocked(window.confirm).mockReturnValueOnce(false)
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: "Alpha" }))
+  fireEvent.click(screen.getByRole("button", { name: "Delete node" }))
+  expect(window.confirm).toHaveBeenCalledWith("Delete this node?")
+  expect(vi.mocked(api).mock.calls.some(c => String(c[1]?.method) === "DELETE")).toBe(false)
+  fireEvent.click(screen.getByRole("button", { name: "Delete node" }))
+  await waitFor(() => expect(vi.mocked(api).mock.calls.some(c => String(c[1]?.method) === "DELETE")).toBe(true))
+})
+
+test("backlinks and links navigate to the other node", async () => {
+  vi.mocked(api).mockResolvedValue(data(
+    [node("a", "Alpha"), node("b", "Beta")],
+    [{ id: "l1", from: "a", to: "b", label: "depends on" }],
+  ))
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: "Alpha" }))
+  fireEvent.click(within(screen.getByLabelText("Links")).getByRole("button", { name: "Beta" }))
+  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Beta")
+  expect(within(screen.getByLabelText("Links")).getByRole("button", { name: "Alpha" })).toBeTruthy() // the backlink from Alpha
+})
+
+test("typing [[ offers nodes to link", async () => {
+  vi.mocked(api).mockResolvedValue(data([node("a", "Alpha"), node("b", "Beta")]))
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: "Alpha" }))
+  const body = screen.getByLabelText("Content") as HTMLTextAreaElement
+  fireEvent.change(body, { target: { value: "see [[Be", selectionStart: 8 } })
+  fireEvent.click(await screen.findByRole("option", { name: "Beta" }))
+  expect(body.value).toBe("see [[Beta]]")
+})
+
+test("the graph view shows an empty state when there are no nodes", async () => {
+  vi.mocked(api).mockResolvedValue(data([]))
+  render(<MemoryPage dir="/repo" />)
+  await screen.findByText(/No memory nodes in this scope yet/)
+  fireEvent.click(screen.getByRole("tab", { name: /Graph/ }))
+  expect(await screen.findByText(/The graph is empty/)).toBeTruthy()
+})

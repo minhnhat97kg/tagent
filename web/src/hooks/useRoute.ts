@@ -38,7 +38,7 @@ export function parseRoute(route: string): Route {
     case "memory": return parts.length === 1 ? { page: "memory" } : { page: "home" }
     case "board": return b === "config" && parts.length === 2 ? { page: "boardConfig" } : { page: "home" }
     case "pane":
-      if (b === "usage" || b === "tasks" || b === "chat" || (b !== undefined && extName(b))) return { page: "pane", pane: b }
+      if (b === "usage" || b === "tasks" || b === "chat" || b === "memory" || (b !== undefined && extName(b))) return { page: "pane", pane: b }
       if (b === "agents") return { page: "agents" }
       if (b === "workflows") return { page: "flows", name: "" }
       return { page: "home" }

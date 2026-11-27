@@ -78,7 +78,11 @@ func (s *server) memory(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, l)
 				return
 			}
-			n, e := g.EditNode("user", b.ID, memgraph.NodePatch{Label: &b.Node.Label, Content: &b.Node.Content, Ref: &b.Node.Ref, Lang: &b.Node.Lang})
+			patch := memgraph.NodePatch{Label: &b.Node.Label, Content: &b.Node.Content, Lang: &b.Node.Lang, Tags: &b.Node.Tags}
+			if b.Node.Ref != "" { // an image's source cannot change, so an empty ref leaves it alone
+				patch.Ref = &b.Node.Ref
+			}
+			n, e := g.EditNode("user", b.ID, patch)
 			if e != nil {
 				fail(w, e)
 				return
