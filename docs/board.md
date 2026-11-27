@@ -464,6 +464,7 @@ and one **shared** graph at `~/.config/tagent/graph/` for all repos. Node kinds:
 Writes take a lock on `.lock`, so concurrent writers lose nothing. Agents create, search and edit only
 their own records and cannot delete; the user can edit or delete any record, and a user edit makes the
 record the user's. Dispatch prompts are unchanged: a graph is never injected whole.
+On the web (`#/memory`, also in the header menu) the Page tab edits one node and the Graph tab draws the scope as a canvas of nodes and labelled links; search and tag filters narrow both. A node whose file is missing shows "Broken file" on the canvas.
 
 A role's memory file, `.tasks/memory/<role>.md`, is optional and is prepended to the
 dispatch prompt on every dispatch, including a reused long-lived pane, so the role

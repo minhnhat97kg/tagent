@@ -353,3 +353,9 @@ test("#/pane/ext:<name> opens a custom pane maximized", async () => {
   expect(document.querySelector('[data-max="ext:notes"]')).toBeTruthy()
   expect(screen.getByRole("link", { name: "Minimize ext:notes pane" }).getAttribute("href")).toBe("#/")
 })
+
+test("the header links to Memory on desktop", async () => {
+  desktop()
+  render(<App />)
+  expect(screen.getByRole("link", { name: "Memory" }).getAttribute("href")).toBe("#/memory")
+})

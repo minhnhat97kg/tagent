@@ -58,8 +58,8 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(selected))
   const tags = useMemo(() => [...new Set(nodes.flatMap(h => h.node.tags ?? []))].sort(), [nodes])
   const needle = query.trim().toLowerCase()
-  const visible = nodes.filter(h => (!tag || h.node.tags?.includes(tag))
-    && (!needle || [h.node.label, h.node.content, h.node.ref, ...(h.node.tags ?? [])].some(s => s?.toLowerCase().includes(needle))))
+  const visible = useMemo(() => nodes.filter(h => (!tag || h.node.tags?.includes(tag))
+    && (!needle || [h.node.label, h.node.content, h.node.ref, ...(h.node.tags ?? [])].some(s => s?.toLowerCase().includes(needle)))), [nodes, tag, needle])
   const outgoing = data.links.filter(l => selectedId && l.from === selectedId)
   const incoming = data.links.filter(l => selectedId && l.to === selectedId)
 
@@ -152,13 +152,20 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
   }
   const pickable = picker ? nodes.filter(h => h.node.id !== selectedId && h.node.label.toLowerCase().includes(picker.q.toLowerCase())).slice(0, 6) : []
 
+  // The graph draws the same filtered set as the list, so search and tags narrow both views.
   const graph = useMemo(() => {
-    const ids = new Set(nodes.map(h => h.node.id))
+    const ids = new Set(visible.map(h => h.node.id))
     return layoutGraph(
-      nodes.map(h => ({ id: h.node.id, kind: 'status' as const, title: h.node.label, chip: h.node.kind, note: h.broken_ref ? 'Broken file' : undefined })),
+      visible.map(h => ({ id: h.node.id, kind: 'status' as const, title: h.node.label, chip: h.node.kind, note: h.broken_ref ? 'Broken file' : undefined })),
       data.links.filter(l => ids.has(l.from) && ids.has(l.to)).map(l => ({ from: l.from, to: l.to, label: l.label })),
     )
-  }, [nodes, data.links])
+  }, [visible, data.links])
+  const filters = <>
+    <input aria-label="Search memory" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search nodes" className="rounded border bg-transparent px-2 py-1" />
+    {tags.length > 0 && <div className="flex flex-wrap gap-1" aria-label="Filter by tag">
+      {tags.map(t => <button key={t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? '' : t)} className={`rounded border px-1.5 text-xs ${tag === t ? 'bg-muted' : ''}`}>#{t}</button>)}
+    </div>}
+  </>
 
   const showList = !small || !open
   const showPage = !small || open
@@ -181,16 +188,17 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
     </header>
     {loadError && <p role="alert" className="text-destructive">{loadError}</p>}
 
-    {mode === 'graph' ? <div className="min-h-72 flex-1">
+    {mode === 'graph' ? <div className="flex min-h-72 flex-1 flex-col gap-2">
       {nodes.length === 0
-        ? <p className="p-4 text-muted-foreground">The graph is empty. Add a node with New, or run <code>tagent memory add-node</code>.</p>
-        : <FlowCanvas graph={graph} active={selectedId} onSelect={id => go(id)} />}
+        ? !loadError && <p className="p-4 text-muted-foreground">The graph is empty. Add a node with New, or run <code>tagent memory add-node</code>.</p>
+        : <>
+          {filters}
+          {visible.length === 0 ? <p className="p-4 text-muted-foreground">No nodes match.</p>
+            : <div className="flex min-h-0 flex-1 flex-col"><FlowCanvas graph={graph} active={selectedId} onSelect={id => go(id)} /></div>}
+        </>}
     </div> : <div className={`grid min-h-0 flex-1 gap-3 ${small ? 'grid-cols-1' : 'grid-cols-[minmax(160px,220px)_minmax(0,1fr)]'}`}>
       {showList && <aside className="flex min-h-0 min-w-0 flex-col gap-2">
-        <input aria-label="Search memory" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search nodes" className="rounded border bg-transparent px-2 py-1" />
-        {tags.length > 0 && <div className="flex flex-wrap gap-1" aria-label="Filter by tag">
-          {tags.map(t => <button key={t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? '' : t)} className={`rounded border px-1.5 text-xs ${tag === t ? 'bg-muted' : ''}`}>#{t}</button>)}
-        </div>}
+        {filters}
         <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
           {visible.map(h => <li key={h.node.id}>
             <button onClick={() => go(h.node.id)} aria-current={h.node.id === selectedId} className={`flex w-full min-w-0 items-center gap-1 rounded px-2 py-1 text-left ${h.node.id === selectedId ? 'bg-muted' : 'hover:bg-muted/50'}`}>

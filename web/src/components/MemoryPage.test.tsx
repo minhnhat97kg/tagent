@@ -112,3 +112,79 @@ test("the graph view shows an empty state when there are no nodes", async () => 
   fireEvent.click(screen.getByRole("tab", { name: /Graph/ }))
   expect(await screen.findByText(/The graph is empty/)).toBeTruthy()
 })
+
+test("the graph draws nodes and labelled links", async () => {
+  vi.mocked(api).mockResolvedValue(data(
+    [node("a", "Alpha"), node("b", "Beta")],
+    [{ id: "l1", from: "a", to: "b", label: "depends on" }],
+  ))
+  render(<MemoryPage dir="/repo" />)
+  await screen.findByRole("button", { name: "Alpha" })
+  fireEvent.click(screen.getByRole("tab", { name: /Graph/ }))
+  const canvas = await screen.findByRole("region", { name: "Flow canvas" })
+  expect(within(canvas).getByText("Alpha")).toBeTruthy()
+  expect(within(canvas).getByText("Beta")).toBeTruthy()
+  expect(within(canvas).getByText("depends on")).toBeTruthy()
+})
+
+test("the graph marks a broken file node", async () => {
+  vi.mocked(api).mockResolvedValue(data([{ ...node("f", "Notes", { kind: "file", ref: "gone.md" }), broken_ref: true }]))
+  render(<MemoryPage dir="/repo" />)
+  await screen.findByRole("button", { name: /Notes/ })
+  fireEvent.click(screen.getByRole("tab", { name: /Graph/ }))
+  expect(within(await screen.findByRole("region", { name: "Flow canvas" })).getByText("Broken file")).toBeTruthy()
+})
+
+test("the graph follows search and tag filters, and says when nothing matches", async () => {
+  vi.mocked(api).mockResolvedValue(data(
+    [node("a", "Alpha", { tags: ["design"] }), node("b", "Beta", { tags: ["ops"] })],
+    [{ id: "l1", from: "a", to: "b", label: "depends on" }],
+  ))
+  render(<MemoryPage dir="/repo" />)
+  await screen.findByRole("button", { name: "Alpha" })
+  fireEvent.click(screen.getByRole("tab", { name: /Graph/ }))
+  fireEvent.click(await screen.findByRole("button", { name: "#ops" }))
+  const canvas = screen.getByRole("region", { name: "Flow canvas" })
+  expect(within(canvas).queryByText("Alpha")).toBeNull()
+  expect(within(canvas).queryByText("depends on")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "#ops" }))
+  fireEvent.change(screen.getByLabelText("Search memory"), { target: { value: "zzz" } })
+  expect(screen.getByText("No nodes match.")).toBeTruthy()
+  expect(screen.queryByText(/The graph is empty/)).toBeNull()
+})
+
+test("the graph view reports a load failure instead of an empty graph", async () => {
+  vi.mocked(api).mockRejectedValue(new Error("boom"))
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(screen.getByRole("tab", { name: /Graph/ }))
+  expect((await screen.findByRole("alert")).textContent).toContain("boom")
+  expect(screen.queryByText(/The graph is empty/)).toBeNull()
+})
+
+test("switching to Shared reloads the graph with shared nodes and clears the selection", async () => {
+  vi.mocked(api).mockImplementation(async (url: string) => url.includes("scope=shared")
+    ? data([{ scope: "shared", node: { id: "s", label: "Shared idea", kind: "text", content: "", tags: [] } }])
+    : data([node("a", "Repo note")]))
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: "Repo note" }))
+  fireEvent.change(screen.getByRole("combobox", { name: "Scope" }), { target: { value: "shared" } })
+  await waitFor(() => expect(vi.mocked(api).mock.calls.some(c => String(c[0]).includes("scope=shared"))).toBe(true))
+  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("") // the old node is no longer open
+  fireEvent.click(screen.getByRole("tab", { name: /Graph/ }))
+  const canvas = await screen.findByRole("region", { name: "Flow canvas" })
+  expect(within(canvas).getByText("Shared idea")).toBeTruthy()
+  expect(within(canvas).queryByText("Repo note")).toBeNull()
+})
+
+test("remounting the page returns to the Page view with filters cleared", async () => {
+  vi.mocked(api).mockResolvedValue(data([node("a", "Alpha", { tags: ["ops"] })]))
+  const first = render(<MemoryPage dir="/repo" />)
+  await screen.findByRole("button", { name: "Alpha" })
+  fireEvent.click(screen.getByRole("tab", { name: /Graph/ }))
+  fireEvent.change(screen.getByLabelText("Search memory"), { target: { value: "zzz" } })
+  first.unmount()
+  render(<MemoryPage dir="/repo" />)
+  expect(screen.getByRole("tab", { name: /Page/ }).getAttribute("aria-selected")).toBe("true")
+  await screen.findByRole("button", { name: "Alpha" })
+  expect((screen.getByLabelText("Search memory") as HTMLInputElement).value).toBe("")
+})
