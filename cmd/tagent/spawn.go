@@ -86,15 +86,17 @@ func spawnAgent(o spawnOpts) (pane, warn string, err error) {
 						if err != nil {
 							return "", "", err
 						}
-						o.Agent, o.Model = c.Harness, cmp.Or(o.Model, c.Model)
-						if c.Effort != "" {
-							br.Effort = c.Effort
+						// The effort is the candidate's only, as in board dispatch; the role's own effort is ignored.
+						o.Agent, o.Model, o.Effort = c.Harness, cmp.Or(o.Model, c.Model), c.Effort
+						if tasks.ValidateEffort(o.Agent, o.Effort) != nil {
+							o.Effort = ""
 						}
-						if tasks.ValidateEffort(o.Agent, br.Effort) != nil {
-							br.Effort = ""
+					} else {
+						o.Agent, o.Model = cmp.Or(o.Agent, br.Agent), cmp.Or(o.Model, br.Model)
+						if br.Tier == "" {
+							o.Effort = cmp.Or(o.Effort, br.Effort)
 						}
 					}
-					o.Agent, o.Model, o.Effort = cmp.Or(o.Agent, br.Agent), cmp.Or(o.Model, br.Model), cmp.Or(o.Effort, br.Effort)
 					if o.Name == "" {
 						o.Name = freeName(o.Role)
 					}

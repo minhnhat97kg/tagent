@@ -668,6 +668,7 @@ type Model struct {
 	workflowDelete string
 	agentsOpen     bool // the Agents card shows the Definitions tab (t)
 	agents         []agents.Agent
+	agentTierNow   map[string]string // tier -> the candidate it starts on now, from routing.yaml
 	agentCursor    int
 	agentDelete    string
 	agentDetail    bool

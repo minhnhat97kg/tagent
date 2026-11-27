@@ -356,12 +356,15 @@ func tasksBoard(dir string) string { return filepath.Join(dir, ".tasks", "board.
 
 func TestTierRoleRoundTrip(t *testing.T) {
 	dir := setup(t)
-	if err := Save(dir, "pi", Agent{Name: "planner", Tier: "fast", Effort: "low", Source: "board"}); err != nil {
+	if err := Save(dir, "pi", Agent{Name: "planner", Tier: "fast", Source: "board"}); err != nil {
 		t.Fatal(err)
 	}
 	a, _ := Find(dir, "pi", "planner")
-	if a.Tier != "fast" || a.Harness != "" || a.Model != "" || a.Effort != "low" {
+	if a.Tier != "fast" || a.Harness != "" || a.Model != "" || a.Effort != "" {
 		t.Fatalf("tier role %+v", a)
+	}
+	if err := Save(dir, "pi", Agent{Name: "planner", Tier: "fast", Effort: "low", Source: "board"}); err == nil {
+		t.Fatal("tier with effort should be refused")
 	}
 	if b := board(t, dir); !strings.Contains(b, "# the planner picks the plan") || strings.Contains(b, "agent: pi") {
 		t.Fatalf("board after tier:\n%s", b)

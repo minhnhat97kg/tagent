@@ -2,11 +2,14 @@ package sidebar
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"tagent/internal/agents"
 	"tagent/internal/roles"
+	"tagent/internal/routing"
+	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -28,6 +31,68 @@ func (m Model) loadAgents() Model {
 		m.agentCursor = i
 	}
 	m.agentCursor = max(0, min(m.agentCursor, len(m.agents)-1))
+	m.agentTierNow = tierNow(m.agents)
+	return m
+}
+
+// tierNow names the candidate each tier in use starts on now, with its reason, from routing.yaml.
+func tierNow(list []agents.Agent) map[string]string {
+	out := map[string]string{}
+	var rc routing.Config
+	loaded := false
+	for _, a := range list {
+		if a.Tier == "" || out[a.Tier] != "" {
+			continue
+		}
+		if !loaded {
+			loaded = true
+			if c, err := routing.Load(); err == nil {
+				rc = c
+			}
+		}
+		c, err := rc.First(a.Tier)
+		if err != nil {
+			out[a.Tier] = "no candidate (" + err.Error() + ")"
+			continue
+		}
+		out[a.Tier] = c.Ref
+		if c.Reason != "" {
+			out[a.Tier] += " · " + c.Reason
+		}
+	}
+	return out
+}
+
+// pickAgentTier moves the role to its next choice: the fixed harness, then each tier in routing.yaml.
+func (m Model) pickAgentTier(a agents.Agent) Model {
+	rc, err := routing.Load()
+	if err != nil {
+		m.taskNotice = "! " + err.Error()
+		return m
+	}
+	choices := []string{""}
+	choices = append(choices, slices.Sorted(maps.Keys(rc.Tiers))...)
+	next := choices[(slices.Index(choices, a.Tier)+1)%len(choices)]
+	b := a
+	b.Model, b.Effort, b.Tier = "", "", next
+	if next == "" {
+		if b.Harness == "" {
+			b.Harness = roles.Harness(m.agentHarness())
+		}
+	} else {
+		// A tier role takes no harness, model or context; its candidate in routing.yaml sets the effort.
+		b.Harness, b.RoleContext, b.ContextSet = "", tasks.RoleContext{}, true
+	}
+	if err := agents.Save(m.boardDir, m.agentHarness(), b); err != nil {
+		m.taskNotice = "! " + err.Error()
+		return m
+	}
+	m = m.loadAgents()
+	if next == "" {
+		m.taskNotice = "✓ " + a.Name + " runs on " + b.Harness + " (fixed harness and model)"
+	} else {
+		m.taskNotice = "✓ " + a.Name + " runs on tier " + next + " · now " + m.agentTierNow[next]
+	}
 	return m
 }
 
@@ -54,7 +119,9 @@ func (m Model) agentStripLines(width int) []string {
 			return boardFit(dim.Render(fmt.Sprintf("%-9s", label))+value, width)
 		}
 		model := a.Model
-		if model == "" {
+		if a.Tier != "" {
+			model = "from the tier's candidates"
+		} else if model == "" {
 			model = "default"
 		}
 		running := dim.Render("idle")
@@ -80,6 +147,9 @@ func (m Model) agentStripLines(width int) []string {
 			row("Live", running),
 			"",
 			dim.Render("Instructions"),
+		}
+		if a.Tier != "" {
+			lines = slices.Insert(lines, 2, row("Now", m.agentTierNow[a.Tier]))
 		}
 		// The whole prompt, wrapped; the card scrolls it (j/k).
 		for _, l := range strings.Split(ansi.Wrap(instructions, max(1, width), ""), "\n") {
@@ -180,16 +250,18 @@ func (m Model) agentPanelKey(key string) (Model, tea.Cmd, bool) {
 		m.agentDetail, m.detailScroll = !m.agentDetail, 0
 	case "a":
 		m.taskForm, m.taskInput = "agent-new", ""
-	case "m", "e", "x":
+	case "m", "e", "x", "p":
 		a, ok := m.selectedAgent()
 		if !ok {
 			return m, nil, true
 		}
 		switch {
-		case (key == "x" || key == "m" || key == "e") && agentReadOnly(a):
+		case (key == "x" || key == "m" || key == "e" || key == "p") && agentReadOnly(a):
 			m.taskNotice = "! " + a.Name + " is " + a.Source + ": read-only · copy it to the repo first"
+		case key == "p":
+			return m.pickAgentTier(a), nil, true
 		case key == "m" && a.Tier != "":
-			m.taskNotice = "! " + a.Name + " runs on tier " + a.Tier + ": its harness and model come from routing.yaml"
+			m.taskNotice = "! " + a.Name + " runs on tier " + a.Tier + ": pick p to change the tier; its harness, model and effort come from routing.yaml"
 		case key == "m":
 			m.taskForm, m.taskInput = "agent-model", a.Model
 		case key == "x":
@@ -286,12 +358,12 @@ func (m Model) agentDefsKey(key string) (Model, tea.Cmd, bool) {
 func (m Model) agentDefsHints() []hint {
 	if m.agentDetail { // the detail replaces the list: the way back is the first hint
 		return []hint{
-			{"esc", "back", "esc", "back to the agent list"}, {"m", "model", "m", "model (new panes only)"}, {"e", "edit", "e", "edit instructions in $EDITOR"},
+			{"esc", "back", "esc", "back to the agent list"}, {"m", "model", "m", "model (new panes only)"}, {"p", "tier", "p", "pick a tier (routing.yaml)"}, {"e", "edit", "e", "edit instructions in $EDITOR"},
 			{"", "", "j k ↑ ↓", "scroll the instructions"}, {"", "", "t", "back to Running"},
 		}
 	}
 	return []hint{
-		{"t", "running", "t", "back to the running agents"}, {"enter", "detail", "enter", "show detail"}, {"m", "model", "m", "model (new panes only)"}, {"a", "add", "a", "new agent"},
+		{"t", "running", "t", "back to the running agents"}, {"enter", "detail", "enter", "show detail"}, {"m", "model", "m", "model (new panes only)"}, {"p", "tier", "p", "pick a tier (routing.yaml)"}, {"a", "add", "a", "new agent"},
 		{"Tab", "focus", "", ""}, {"", "", "j k ↑ ↓", "select agent"}, {"", "", "e", "edit instructions in $EDITOR"}, {"", "", "x", "delete agent (y/n confirm)"}, {"", "", "esc", "back to Running"},
 	}
 }

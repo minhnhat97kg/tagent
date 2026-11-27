@@ -66,9 +66,7 @@ func route(a *Action, r tasks.Role, stepModel string) {
 		return
 	}
 	a.Role, a.Model = c.Harness, c.Model
-	if c.Effort != "" { // the candidate's own level wins over the role's old effort
-		a.Effort = c.Effort
-	}
+	a.Effort = c.Effort // a tier role's effort is its candidate's only; a role's own effort is ignored
 	if tasks.ValidateEffort(c.Harness, a.Effort) != nil {
 		a.Effort = ""
 	}

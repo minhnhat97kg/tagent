@@ -74,3 +74,24 @@ test("a fixed role offers the served list of its harness", async () => {
   fireEvent.change(screen.getByLabelText("Harness"), { target: { value: "codex" } })
   expect((screen.getByLabelText("Effort") as HTMLSelectElement).disabled).toBe(true)
 })
+
+test("a tier role saves no effort, even one the fixed role had", async () => {
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "tier:fast" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(mocks.send).toHaveBeenCalled())
+  expect(lastBody()).toMatchObject({ tier: "fast", effort: "" })
+})
+
+test("a tier role shows the candidate picked now and why, with a link to Routing", async () => {
+  const cand = { ref: "claude/haiku", state: "ok", why: "", effort: "low", until: null, threshold: null, used: null, selected: true, spilled: false }
+  mocks.api.mockReset().mockImplementation(async (p: string) =>
+    p.startsWith("/api/roles") ? [{ ...dev, harness: "", model: "", effort: "", tier: "fast" }]
+      : { path: "", limits: {}, when_exhausted: "block", providers: [], harnesses: [], efforts: {}, roles: [], tiers: [{ name: "fast", usedBy: ["dev"], candidates: [cand], selected: "claude/haiku", reason: "first candidate with quota" }] })
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  expect(await screen.findByText(/claude\/haiku/)).toBeTruthy()
+  expect(screen.getByText(/first candidate with quota/)).toBeTruthy()
+  expect(screen.getByRole("link", { name: /routing/i }).getAttribute("href")).toBe("#/routing")
+})

@@ -91,8 +91,9 @@ harnesses:
 - A level not in the list is rejected when a candidate, role or agent is saved or
   loaded (`invalid effort "x" for claude`, or `effort is unsupported for plain`).
   Dispatch never passes an unlisted level.
-- A tier role's own `effort` is only checked to be a level some harness lists, since
-  its harness is chosen later. At dispatch it applies only if the chosen harness accepts it.
+- A tier role takes no effort of its own: the effort of a pane started from a tier is its
+  chosen candidate's `#level`, and nothing else. A `effort` left on a tier role in `board.yaml`
+  is ignored at dispatch, and the web and TUI do not save one.
 
 Effort is part of the pane route: a tier pane is reused only when harness, model and
 effort all match. Effort is a launch argument, so a pane started at another level cannot
@@ -105,13 +106,13 @@ Board role:
 
 ```yaml
 roles:
-  dev: {tier: fast, effort: medium}
+  dev: {tier: fast}
 ```
 
-A tier role sets only `tier` and, optionally, `effort`. The role's `effort` is a
-fallback: it applies only when the chosen candidate has no `#effort`. It cannot set `agent`, `model`,
-`skills`, `mcp`, `tools`, `allow` or `deny`: the harness is chosen per dispatch,
-and those lists are harness-specific.
+A tier role sets only `tier`. It cannot set `agent`, `model`, `effort`, `skills`, `mcp`,
+`tools`, `allow` or `deny`: the harness and effort are chosen per dispatch by the candidate,
+and those lists are harness-specific. To run a role at a level, put `#level` on its candidate
+in the tier, e.g. `fast: [claude:haiku#medium]`.
 
 ## Selection
 
@@ -139,8 +140,8 @@ At dispatch, for each action of a tier role:
    moves the ticket to blocked with the windows and the earliest reset, e.g.
    `tier fast exhausted: claude:haiku 5h 95% >= 90; pi:openai-codex/gpt-6-luna 5h 95% >= 90, earliest reset Nov 25 18:00`.
    With `first`, the reason ends `; all exhausted, running first`.
-6. Effort: the chosen candidate's `#effort` if it has one, else the role's `effort`.
-   It is passed only if the chosen harness accepts that level; otherwise it is dropped.
+6. Effort: the chosen candidate's `#effort`, or none. It is passed only if the chosen harness
+   accepts that level; otherwise it is dropped.
 
 A pane is reused only if it runs the same harness, model and effort as the choice;
 otherwise a new pane is spawned. The dispatch event records `tier` and `route`
@@ -158,12 +159,15 @@ on the first candidate, since a one-shot CLI has no quota reading.
 
 ## Web
 
-The web UI edits the same file; the TUI does not.
+The web UI and the TUI both edit the same file.
 
 - **Agents page**: the Model control lists "Tier" (the account's tiers) and "Fixed"
-  models. A tier role hides Harness and Effort and disables the context fields.
-  A fixed role's Effort lists its harness's served levels. Choosing a fixed model
-  switches the harness back to `claude`.
+  models. A tier role hides Harness and Effort and disables the context fields, and
+  shows the candidate it starts on now with its reason, with a link to this page. Effort
+  comes from that candidate's `#level`; a role has none. A fixed role's Effort lists its
+  harness's served levels. Choosing a fixed model switches the harness back to `claude`.
+- **Agents in the TUI**: `p` on an agent cycles it through the fixed harness and each tier in
+  `routing.yaml`, and saves at once. The detail's Now row names the tier's candidate.
 - **Routing page** (`#/routing`, linked from Usage): one card per tier. A node
   chart at the top shows the flow as chips joined by arrows, e.g. `Claude opus
   until 70%` → `Codex gpt-6.1-sol until 90%` → `block` (the end node is `run

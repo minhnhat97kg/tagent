@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"tagent/internal/routing"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -178,5 +180,31 @@ func TestAgentsDetailUsesFullPane(t *testing.T) {
 	m, _ = boardPress(m, "enter")
 	if view := ansi.Strip(m.dashboardView()); !strings.Contains(view, "Live") {
 		t.Fatalf("detail is cut off on a short pane:\n%s", view)
+	}
+}
+
+// p moves a role between the fixed harness and each tier in routing.yaml; a tier role saves no harness, model or effort.
+func TestAgentsPanelPickTierSavesBoard(t *testing.T) {
+	dir := agentsTestDir(t)
+	os.MkdirAll(filepath.Dir(routing.Path()), 0755)
+	if err := os.WriteFile(routing.Path(), []byte("tiers:\n  fast: [\"claude:haiku#low\"]\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := boardPress(defsModel(t, dir), "p")
+	b, _ := os.ReadFile(filepath.Join(dir, ".tasks", "board.yaml"))
+	if !strings.Contains(string(b), "tier: fast") || strings.Contains(string(b), "agent: pi") || strings.Contains(string(b), "model: old") {
+		t.Fatalf("tier pick:\n%s", b)
+	}
+	if !strings.Contains(m.taskNotice, "runs on tier fast") || !strings.Contains(m.taskNotice, "claude:haiku#low") {
+		t.Fatalf("notice %q", m.taskNotice)
+	}
+	m, _ = boardPress(m, "enter")
+	if detail := strings.Join(m.agentStripLines(120), "\n"); !strings.Contains(detail, "claude:haiku#low") {
+		t.Fatalf("detail does not name the candidate picked now:\n%s", detail)
+	}
+	m, _ = boardPress(m, "p")
+	b, _ = os.ReadFile(filepath.Join(dir, ".tasks", "board.yaml"))
+	if strings.Contains(string(b), "tier: fast") {
+		t.Fatalf("back to fixed:\n%s", b)
 	}
 }

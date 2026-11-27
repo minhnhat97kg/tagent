@@ -97,7 +97,7 @@ func List(dir, harness string, live []LivePane) []Agent {
 		out[i].RoleContext = r.RoleContext
 		switch {
 		case r.Tier != "":
-			out[i].Harness = ""
+			out[i].Harness, out[i].Effort = "", "" // a tier role takes no effort; its candidates in routing.yaml do
 		case r.Agent != "":
 			out[i].Harness = r.Agent
 		case out[i].Harness == "":

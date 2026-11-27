@@ -401,8 +401,8 @@ transaction or WAL. One-lock batches prevent interleaving concurrent mutations.
 
 ### Agents
 
-tagent owns agent metadata. A role's harness, model and effort live only in
-`.tasks/board.yaml` (`roles:`); the global default is
+tagent owns agent metadata. A role's harness, model and effort (or its tier, whose
+candidates in `routing.yaml` set them) live only in `.tasks/board.yaml` (`roles:`); the global default is
 `~/.config/tagent/agents/profiles.toml`, and the board entry wins. A harness
 directory never implies any of it. Instructions are separate: plain markdown
 without frontmatter, in `.tasks/agents/<name>.md` (repo) or
@@ -415,8 +415,8 @@ harness: every agent shows under claude, pi, codex and opencode. An agent with n
 
 - TUI: on the Agents card, `t` opens the Definitions tab (`t` again goes back to Running). `enter` shows detail, `esc` (or `enter`
   again) closes the detail and returns to the list, `e` edits the
-  instructions in `$EDITOR`, `m` changes the model, `a` adds an agent, `x` deletes one (`y` confirms).
-- Web: harness, model, effort and instructions (with preview) save together. Global
+  instructions in `$EDITOR`, `m` changes the model, `p` cycles the role through the fixed harness and each tier in `routing.yaml`, `a` adds an agent, `x` deletes one (`y` confirms).
+- Web: harness, model, effort (fixed roles) or tier, and instructions (with preview) save together. Global
   and legacy agents are read-only; **Copy to repo** makes an editable `.tasks/agents` copy.
 
 A role with `long_lived: true` in `roles:` keeps one standing pane for all tickets
@@ -723,8 +723,8 @@ levels of its kind when absent, see [Effort levels](routing.md#effort-levels)):
 - Codex: `-c model_reasoning_effort="LEVEL"`, built-in `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`.
 
 Harnesses whose list is empty reject nonempty effort. Omit it to preserve harness defaults.
-A tier role's effort is a fallback for candidates without their own `#effort`
-(see [routing](routing.md)).
+A tier role takes no effort of its own: its candidate's `#effort` sets it, and a role
+`effort` on a tier role is ignored (see [routing](routing.md)).
 Codex's installed schema permits model-advertised strings; these known spellings
 are accepted here, but model/version support still applies for all harnesses.
 Levels are not converted (`off` is not Codex `none`). Explicit effort is passed

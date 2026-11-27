@@ -53,7 +53,8 @@ func TestTierRoleFollowsQuota(t *testing.T) {
 	if a.Role != "pi" || a.Model != "openai-codex/gpt-6-luna" || a.Tier != "fast" {
 		t.Fatalf("%+v", a)
 	}
-	if !strings.Contains(a.Route, "tier fast: claude:haiku 5h 93% >= 90 -> pi:openai-codex/gpt-6-luna") || a.Effort != "minimal" {
+	// The role's own effort is ignored on a tier; only the candidate's effort (none here) applies.
+	if !strings.Contains(a.Route, "tier fast: claude:haiku 5h 93% >= 90 -> pi:openai-codex/gpt-6-luna") || a.Effort != "" {
 		t.Fatalf("route %q effort %q", a.Route, a.Effort)
 	}
 }

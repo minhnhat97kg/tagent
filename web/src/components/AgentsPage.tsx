@@ -7,10 +7,20 @@ import { enc } from "@/hooks/useRoute"
 import { Button } from "@/components/ui/button"
 import { contextList, contextText, editableKey, modelsIn, readOnlySource, roleTemplate, usedBySummary, withContext } from "@/lib/roles"
 import { useAppState } from "@/state"
-import type { Role, RoutingView } from "@/types"
+import type { Role, RoutingTier, RoutingView } from "@/types"
 import { PaneHeader } from "@/components/PaneChrome"
 
-// AgentsPage edits the agent roles the board and the workflows use: harness, model or tier, effort and instructions.
+// TierInfo shows which candidate a tier picks now and why. Effort belongs to each candidate in routing.yaml, not to the role.
+function TierInfo({ tier }: { tier?: RoutingTier }) {
+  const picked = tier?.candidates.find(c => c.selected)
+  return <div className="px-3 text-[11.5px] text-muted-foreground">
+    <p>Used by: {tier?.usedBy.length ? tier.usedBy.join(", ") : "nothing yet"}. Harness, model and effort come from the tier's candidates in routing.yaml, tried in order.</p>
+    <p>Now: {picked ? <span className="font-medium text-foreground">{picked.ref}</span> : "no candidate"}{tier?.reason && ` · ${tier.reason}`}</p>
+    <a href="#/routing" className="underline">Edit tiers on the Routing page</a>
+  </div>
+}
+
+// AgentsPage edits the agent roles the board and the workflows use: a fixed harness and model or a routing tier, and instructions. A tier role takes no effort here; its candidate in routing.yaml sets it.
 // Model and effort apply to panes started after the save; running panes keep theirs. A tier takes its harness and model from routing.yaml at each dispatch.
 export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: boolean) => void }) {
   const path = "/api/roles?dir=" + enc(dir)
@@ -49,7 +59,7 @@ export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: bo
     if (await mutate("POST", withContext(body))) setDraft({ ...body })
   }
   function chooseTier(tier: string) {
-    if (draft) setDraft({ ...draft, tier, harness: "", model: "", skills: undefined, mcp: undefined, tools: [], allow: [], deny: [] })
+    if (draft) setDraft({ ...draft, tier, harness: "", model: "", effort: "", skills: undefined, mcp: undefined, tools: [], allow: [], deny: [] })
   }
   function chooseFixed(model: string) {
     if (!draft) return
@@ -88,7 +98,7 @@ export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: bo
           <p className="line-clamp-2 text-[11px] text-muted-foreground">{usedBySummary(r)}</p>
         </button>)}
       </nav>
-      {!draft ? <div className="hidden flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground md:flex">Select an agent to edit its harness, model and instructions.<Button size="xs" variant="outline" disabled={busy} onClick={create}><Plus />New agent</Button></div> :
+      {!draft ? <div className="hidden flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground md:flex">Select an agent to edit its instructions, its harness and model, or its tier.<Button size="xs" variant="outline" disabled={busy} onClick={create}><Plus />New agent</Button></div> :
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
             <h3 className="mr-auto truncate text-[13px] font-semibold">{draft.name}{dirty && <span className="ml-1 text-amber-600">•</span>}<span className="ml-2 text-[11px] font-normal text-muted-foreground">{draft.source === "global" ? "global" : "local"}{draft.path ? ` · ${draft.path}` : ""}</span></h3>
@@ -99,7 +109,7 @@ export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: bo
               </>}
           </div>
           {error && <p role="alert" className="shrink-0 whitespace-pre-wrap border-b bg-destructive/5 px-3 py-1.5 text-xs text-destructive">{error}</p>}
-          {copyable && <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">{draft.source === "legacy" ? `Legacy harness file (${draft.path}): read-only here. Copy it to .tasks/agents to change it.` : `Global agent (${draft.path}): instruction edits apply in every repo. Harness, model and effort are saved to this repo's board.yaml. Copy it to the repo to change it here only.`}</p>}
+          {copyable && <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">{draft.source === "legacy" ? `Legacy harness file (${draft.path}): read-only here. Copy it to .tasks/agents to change it.` : `Global agent (${draft.path}): instruction edits apply in every repo. Harness, model, effort and tier are saved to this repo's board.yaml. Copy it to the repo to change it here only.`}</p>}
           <div className="grid gap-3 p-3 sm:grid-cols-3">
             {!draft.tier && <label className="text-[12px] font-medium">Harness
               <select aria-label="Harness" className={fieldClass} disabled={readOnly} value={draft.harness} onChange={e => setDraft({ ...draft, harness: e.target.value, model: "", effort: keepEffort(e.target.value, draft.effort) })}>
@@ -122,7 +132,7 @@ export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: bo
                 {levels.map(l => <option key={l} value={l}>{l}</option>)}
               </select></label>}
           </div>
-          <p className="px-3 text-[11.5px] text-muted-foreground">Model and effort apply to new panes only. Used by: {usedBySummary(draft)}.{draft.tier && " A tier's harness and model come from routing.yaml (Routing page) at each dispatch."}</p>
+          {draft.tier ? <TierInfo tier={routing.data?.tiers.find(t => t.name === draft.tier)} /> : <p className="px-3 text-[11.5px] text-muted-foreground">Model and effort apply to new panes only. Used by: {usedBySummary(draft)}.</p>}
           <div className="grid gap-3 p-3 sm:grid-cols-3">
             {([["Skills", "skills", true], ["MCP servers", "mcp", true], ["Allowed tools", "tools", false], ["Always allowed", "allow", false], ["Denied tools", "deny", false]] as const).map(([label, key, nullable]) =>
               <label key={key} className="text-[12px] font-medium">{label}

@@ -33,6 +33,9 @@ func Save(dir, harness string, a Agent) error {
 		if a.Model != "" || a.RoleContext.Set() {
 			return fmt.Errorf("tier %s: a tier role takes no model or context", a.Tier)
 		}
+		if a.Effort != "" {
+			return fmt.Errorf("tier %s: a tier role takes no effort; set it on the tier's candidate in routing.yaml", a.Tier)
+		}
 		a.Harness = ""
 	} else if !roles.KnownHarness(a.Harness) {
 		return fmt.Errorf("unknown harness %q (%s)", a.Harness, strings.Join(roles.HarnessNames(), ", "))

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
+	"tagent/internal/routing"
 	"tagent/internal/setup"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
@@ -64,4 +67,45 @@ func TestEffortLaunch(t *testing.T) {
 // fakeProjectSession declares the session creation spawnAgent does for cwd.
 func fakeProjectSession(f *tmux.Fake, cwd string) {
 	f.Set("$1 @1", "new-session", "-d", "-s", tmux.SessionName(tasks.MainRoot(cwd)), "-c", tasks.MainRoot(cwd), "-P", "-F", "#{session_id} #{window_id}")
+}
+
+// A tier role's effort comes only from the candidate it starts on, never from the role's own effort.
+func TestTierRoleEffortIsCandidateOnly(t *testing.T) {
+	for _, tc := range []struct{ candidate, want string }{
+		{"claude:haiku", ""},
+		{"claude:haiku#low", "--effort low"},
+	} {
+		t.Run(tc.candidate, func(t *testing.T) {
+			t.Setenv("TMUX_PANE", "%1")
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			if err := os.MkdirAll(filepath.Dir(routing.Path()), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(routing.Path(), []byte("tiers:\n  fast: [\""+tc.candidate+"\"]\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			cwd := t.TempDir()
+			os.MkdirAll(filepath.Join(cwd, ".tasks"), 0755)
+			os.WriteFile(filepath.Join(cwd, ".tasks", "board.yaml"), []byte("roles:\n  dev: {tier: fast, effort: medium}\n"), 0644)
+			fake := tmux.NewFake()
+			fake.Set("$1", "display-message", "-t", "%1", "-p", "#{session_id}")
+			restore := tmux.SetRunner(fake)
+			defer restore()
+			fakeProjectSession(fake, cwd)
+			// The fake records the new-window call and then reports it undeclared; only the command matters here.
+			spawnAgent(spawnOpts{Role: "dev", Cwd: cwd})
+			var command string
+			for _, call := range fake.Calls() {
+				if len(call) > 0 && call[0] == "new-window" {
+					command = call[len(call)-1]
+				}
+			}
+			if command == "" {
+				t.Fatal("no pane launched")
+			}
+			if strings.Contains(command, "medium") || strings.Contains(command, "--effort") != (tc.want != "") || (tc.want != "" && !strings.Contains(command, tc.want)) {
+				t.Fatalf("command %q; want effort from candidate only (%q)", command, tc.want)
+			}
+		})
+	}
 }
