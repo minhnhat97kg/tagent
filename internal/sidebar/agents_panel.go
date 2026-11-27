@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"tagent/internal/agents"
+	"tagent/internal/harnessusage"
+	"tagent/internal/quota"
 	"tagent/internal/roles"
 	"tagent/internal/routing"
 	"tagent/internal/tasks"
@@ -36,9 +38,11 @@ func (m Model) loadAgents() Model {
 }
 
 // tierNow names the candidate each tier in use starts on now, with its reason, from routing.yaml.
+// It picks by quota, as the board's dispatch and the web Routing page do.
 func tierNow(list []agents.Agent) map[string]string {
 	out := map[string]string{}
 	var rc routing.Config
+	var snap quota.Snapshot
 	loaded := false
 	for _, a := range list {
 		if a.Tier == "" || out[a.Tier] != "" {
@@ -49,8 +53,9 @@ func tierNow(list []agents.Agent) map[string]string {
 			if c, err := routing.Load(); err == nil {
 				rc = c
 			}
+			snap = quotaGet()
 		}
-		c, err := rc.First(a.Tier)
+		c, err := rc.Select(a.Tier, snap, harnessusage.Read)
 		if err != nil {
 			out[a.Tier] = "no candidate (" + err.Error() + ")"
 			continue

@@ -41,7 +41,10 @@ type newAgentForm struct {
 
 // harnessName is the harness the form sends as --agent.
 // models is the harness's pickable models; empty means the model row is free text.
-func (f newAgentForm) models() []string { return agents.Models()[f.harnessName()] }
+// agentModels is agents.Models; tests replace it, since the real list refreshes in the background.
+var agentModels = agents.Models
+
+func (f newAgentForm) models() []string { return agentModels()[f.harnessName()] }
 
 // typed reports whether the active row takes text: the repo agent, and the
 // model only for a harness with no model list.

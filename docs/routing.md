@@ -159,7 +159,8 @@ on the first candidate, since a one-shot CLI has no quota reading.
 
 ## Web
 
-The web UI and the TUI both edit the same file.
+The web UI and the TUI both save agent roles to the same files. Only the web Routing page
+edits `routing.yaml`; the TUI reads it, and changing a tier's candidates is web-only.
 
 - **Agents page**: the Model control lists "Tier" (the account's tiers) and "Fixed"
   models. A tier role hides Harness and Effort and disables the context fields, and
@@ -167,7 +168,10 @@ The web UI and the TUI both edit the same file.
   comes from that candidate's `#level`; a role has none. A fixed role's Effort lists its
   harness's served levels. Choosing a fixed model switches the harness back to `claude`.
 - **Agents in the TUI**: `p` on an agent cycles it through the fixed harness and each tier in
-  `routing.yaml`, and saves at once. The detail's Now row names the tier's candidate.
+  `routing.yaml`, and saves at once; it sets the role's tier, not the tier's candidates. The
+  detail's Now row names the candidate the tier starts on now, skipping one out of quota, with
+  its reason. `m` sets a fixed role's model only. Its harness and effort are not editable in the
+  TUI; set them on the web Agents page or in `board.yaml`. `e` edits the instructions file only.
 - **Routing page** (`#/routing`, linked from Usage): one card per tier. A node
   chart at the top shows the flow as chips joined by arrows, e.g. `Claude opus
   until 70%` → `Codex gpt-6.1-sol until 90%` → `block` (the end node is `run
@@ -208,7 +212,7 @@ The web UI and the TUI both edit the same file.
   routing config fail to load: dispatch blocks with the error, and the web save is refused (409).
 - Routed panes that no longer match stay running (they may be busy). Done closes them all, unless the ticket's worktree is kept for uncommitted changes.
 - Not included: retry at reset time, switching candidates mid-step after a
-  rate limit, quota for other pi providers, editing routing in the TUI, an LLM proxy.
+  rate limit, quota for other pi providers, editing routing in the TUI, changing a fixed role's harness or effort in the TUI, an LLM proxy.
 - A binary older than this change rejects `tier` in board.yaml (strict parsing).
   Reinstall and restart the dispatcher before adding tiers.
 - A binary older than the per-candidate thresholds reads `claude:opus@70` as a

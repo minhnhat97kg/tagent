@@ -6,7 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"tagent/internal/agents"
+	"tagent/internal/quota"
 	"tagent/internal/routing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -54,6 +57,26 @@ func TestAgentsPanelOpensAndListsRoles(t *testing.T) {
 	}
 	if _, _, handled := (Model{dashboard: true, focus: cardAgents, boardDir: dir}).boardKey("o"); handled {
 		t.Fatal("o must stay the global expand key")
+	}
+}
+
+// The Now row names the candidate dispatch would pick, so a candidate out of quota is skipped.
+func TestAgentsTierNowSkipsExhaustedCandidate(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	os.MkdirAll(filepath.Dir(routing.Path()), 0755)
+	if err := os.WriteFile(routing.Path(), []byte("tiers:\n  fast: [\"claude:haiku\", \"pi:openai-codex/gpt-6-luna\"]\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	used := 95.0
+	reset := []byte(`"` + time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"`)
+	old := quotaGet
+	quotaGet = func() quota.Snapshot {
+		return quota.Snapshot{Claude: quota.Provider{Five: quota.Window{Used: &used, Reset: reset}}}
+	}
+	t.Cleanup(func() { quotaGet = old })
+	got := tierNow([]agents.Agent{{Name: "dev", Tier: "fast"}})["fast"]
+	if !strings.HasPrefix(got, "pi:openai-codex/gpt-6-luna") || !strings.Contains(got, "claude:haiku") {
+		t.Fatalf("now = %q; want the codex candidate with the exhausted claude candidate as its reason", got)
 	}
 }
 
