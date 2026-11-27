@@ -7,8 +7,10 @@ import { Switch } from "@/components/ui/switch"
 import { usePoll } from "@/hooks/usePoll"
 import { baseName } from "@/lib/status"
 import type { WebTheme } from "@/lib/theme"
+import { useState } from "react"
 import type { ReactNode } from "react"
 import { useAppState } from "@/state"
+import { LibraryImportDialog } from "@/components/LibraryImportDialog"
 
 interface Setting { key: string; group: string; label: string; help: string; kind: "bool" | "choice" | "preset" | "int" | "text"; value: string; default: string; choices: string[] | null; min: number; max: number; readOnly: boolean; secret: boolean; reload: boolean }
 
@@ -111,20 +113,30 @@ export function WorkspaceSettings({ onAddWorkspace }: { onAddWorkspace: () => vo
 export function LibrarySettings({ kind }: { kind: "skills" | "mcp" }) {
   const poll = usePoll<{skills: {name: string; source: string}[]; servers: {name: string; command: string; approved?: boolean}[]}> (
     () => api("/api/library"), 5000)
+  const [importing, setImporting] = useState(false)
   const items = kind === "skills" ? poll.data?.skills ?? [] : poll.data?.servers ?? []
   const mutate = async (path: string, method: string, body?: object) => {
     try { await api(path, { method, body: body ? JSON.stringify(body) : undefined }); poll.reload(); toast.success("Library updated") }
     catch (e) { toast.error((e as Error).message) }
   }
+  const addSuggested = () => post<{ results: { kind: string; name: string; status: string }[] }>("/api/library/defaults", {}).then(
+    r => { poll.reload(); toast.success(r.results.map(x => `${x.name} ${x.status}`).join(", ") + ". MCP servers need approval.") },
+    (e: Error) => toast.error(e.message))
   return <Card label={kind === "skills" ? "Skills library" : "MCP library"}>
     <p className="board-muted">Library entries are available for per-agent selection. Native entries are read-only.</p>
     {poll.error && <p role="alert">{poll.error.message}</p>}
+    {items.length === 0 && poll.data && <p className="board-muted">Nothing here yet. Import what this machine already has, or add the suggested entries.</p>}
     {items.map((item: any) => <div key={item.name} className="flex items-center gap-2 border-b py-2">
       <span className="flex-1">{item.name} <small className="text-muted-foreground">{item.source ?? "library"}</small></span>
       {kind === "mcp" && !item.approved && <Button size="xs" onClick={() => void mutate(`/api/library/approve/${encodeURIComponent(item.name)}`, "POST")}>Approve</Button>}
       {item.source === "library" && <Button size="xs" variant="ghost" onClick={() => void mutate(`/api/library/${kind}/${encodeURIComponent(item.name)}`, "DELETE")}>Delete</Button>}
     </div>)}
-    <Button size="sm" variant="outline" onClick={() => { const name = prompt(kind === "skills" ? "Skill name" : "MCP server name"); if (name) void mutate("/api/library", "POST", kind === "skills" ? {type:"skill", skill:name} : {type:"mcp", server:{name, command:prompt("Command") ?? ""}}) }}><Plus/> Add {kind === "skills" ? "skill" : "MCP server"}</Button>
+    <div className="flex flex-wrap gap-2 pt-2">
+      <Button size="sm" variant="outline" onClick={() => setImporting(true)}><Plus/> Import from this machine…</Button>
+      <Button size="sm" variant="outline" onClick={() => void addSuggested()}>Add suggested</Button>
+      <Button size="sm" variant="outline" onClick={() => { const name = prompt(kind === "skills" ? "Skill name" : "MCP server name"); if (name) void mutate("/api/library", "POST", kind === "skills" ? {type:"skill", skill:name} : {type:"mcp", server:{name, command:prompt("Command") ?? ""}}) }}><Plus/> Add {kind === "skills" ? "skill" : "MCP server"}</Button>
+    </div>
+    <LibraryImportDialog kind={kind === "skills" ? "skill" : "mcp"} open={importing} onOpenChange={setImporting} onImported={poll.reload} />
   </Card>
 }
 

@@ -643,12 +643,21 @@ A role may limit what its agent loads, in `board.yaml` or on the Agents page
 
 - `skills: []` (none) or `mcp: [names]`, `tools: [..]`, `allow: [..]`, `deny: [..]`.
 - Claude: `--disable-slash-commands`, `--strict-mcp-config --mcp-config=FILE`,
-  `--tools=`, `--allowedTools=`, `--disallowedTools=`. MCP names come from the
-  project's `.mcp.json`, then `~/.claude.json`; `tagent` is generated.
+  `--tools=`, `--allowedTools=`, `--disallowedTools=`, and `--settings=FILE` for a
+  non-empty `skills` list. MCP names come from the project's `.mcp.json`, then
+  `~/.claude.json`; `tagent` is generated.
 - Pi: `--no-skills`, `--no-mcp`, `--tools=`, `--exclude-tools=`.
-- Skill lists name skills of the repository library. Claude gets them as an extra
-  plugin (`--plugin-dir`, added to the skills it already has); pi gets
-  `--no-skills --skill`. Pi has no per-server MCP list and no `allow`.
+- Skill lists name skills of the repository library. Claude is exclusive: the
+  selected library skills load from a plugin (`--plugin-dir`, as `tlib:<name>`), and a
+  per-launch settings file (`--settings`, `skillOverrides` only) switches off every
+  user and project skill in `~/.claude/skills` and `.claude/skills` by name. Nothing
+  under `~/.claude` is read for writing or changed, and the file lasts for that
+  launch. Pi gets `--no-skills --skill`. Pi has no per-server MCP list and no `allow`.
+- Claude limits: bundled skills and skills from installed plugins cannot be listed
+  from disk and stay on, unless `skills: []`. A skill installed after the pane starts is not
+  switched off. Project skills are switched off only when they exist at launch. The
+  override key is checked on claude 2.1.332; a claude that ignores it would load the
+  user skills again.
 - Codex: `skills` and `mcp` only. Each launch gets its own `CODEX_HOME` under the
   board directory: your `config.toml` (its MCP servers replaced when `mcp` is
   set), links to the selected library skills (your own skills when `skills` is
@@ -661,9 +670,24 @@ A role may limit what its agent loads, in `board.yaml` or on the Agents page
 
 The web Settings page has Skills and MCP tabs for the repository library. Library
 entries live under `.tasks/library`; native harness skills are shown read-only.
-Select skill and MCP names on the Agents tab for each role. MCP servers require
-user approval before launch. Claude skill selections are additive, and pi cannot
-apply a per-server MCP selection; the web warns about these limits before saving.
+Import what this machine already has with `tagent library scan`, then
+`tagent library import skill:NAME mcp:NAME` (or `--all`); the web tab has
+"Import from this machine…", which lists the same candidates with checkboxes.
+Skills come from `~/.claude/skills`, `~/.codex/skills`, `~/.pi/agent/skills` and
+`.claude/skills`; MCP servers from the project's `.mcp.json` and `~/.claude.json`
+(the project's entry and the user's). `~/.codex/config.toml` is not scanned. Import
+copies: the source is never changed, and a name already in the library is left
+alone unless `--replace` (or the Replace box) is set. An MCP env value is never
+copied; each becomes `${NAME}`, so export that variable before launch. Args are
+copied as written, so keep secrets out of them. An imported server stays unapproved
+until you approve it. `tagent library init` (or "Add suggested") adds the `tagent`
+skill and the `playwright` server (`npx @playwright/mcp@latest`, unapproved) when
+those names are free. Nothing is added on load or launch.
+Pick skills and MCP servers on the Agents tab for each role, from checkboxes. The
+form shows what is applied, and a name the library no longer has stays visible so it can be unchecked. MCP servers require
+user approval before launch. Claude skill selections are exclusive (see the limits
+above), and pi cannot apply a per-server MCP selection; the web warns about these
+limits before saving.
 - Browser tickets: the `playwright` server gets `--user-data-dir` for the ticket's profile (see the browser workplace above).
 An unsupported entry is a board config error for the whole `board.yaml`, as an
 invalid role effort already is: every role's spawn fails until it is fixed.

@@ -2,18 +2,19 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 
 	"tagent/internal/library"
+	"tagent/internal/skill"
 
 	"gopkg.in/yaml.v3"
 )
 
 var libraryName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-var libraryEnvRef = regexp.MustCompile(`^\$\{[A-Za-z_][A-Za-z0-9_]*\}$`)
 
 type libraryListing struct {
 	Skills  []library.Skill   `json:"skills"`
@@ -79,60 +80,24 @@ func (s *server) libraryAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		var body struct {
-			Type   string         `json:"type"`
-			Skill  string         `json:"skill"`
-			Server library.Server `json:"server"`
+			Type    string         `json:"type"`
+			Skill   string         `json:"skill"`
+			Server  library.Server `json:"server"`
+			Replace bool           `json:"replace"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body) != nil {
 			http.Error(w, "invalid JSON", 400)
 			return
 		}
-		base := filepath.Join(s.dir, ".tasks", "library")
 		switch body.Type {
 		case "skill":
-			if !libraryName.MatchString(body.Skill) {
-				http.Error(w, "invalid skill", 400)
-				return
-			}
-			p := filepath.Join(base, "skills", body.Skill)
-			if err := os.MkdirAll(p, 0755); err != nil {
-				http.Error(w, err.Error(), 500)
-				return
-			}
-			if err := os.WriteFile(filepath.Join(p, "SKILL.md"), []byte(body.Skill), 0644); err != nil {
-				http.Error(w, err.Error(), 500)
+			if err := library.AddSkill(s.dir, body.Skill); err != nil {
+				libraryWriteError(w, err)
 				return
 			}
 		case "mcp":
-			v := body.Server
-			if !libraryName.MatchString(v.Name) || v.Name == "" || v.Command == "" {
-				http.Error(w, "invalid server", 400)
-				return
-			}
-			for k, val := range v.Env {
-				if !libraryEnvRef.MatchString(val) {
-					http.Error(w, "env "+k+" must reference ${VAR}", 400)
-					return
-				}
-			}
-			lib.Servers[v.Name] = v
-			// Marshal the complete validated server list as YAML using the library schema.
-			var entries []library.Server
-			for _, server := range lib.Servers {
-				entries = append(entries, server)
-			}
-			data, err := yaml.Marshal(struct {
-				Servers []library.Server `yaml:"servers"`
-			}{entries})
-			if err != nil {
-				http.Error(w, err.Error(), 500)
-				return
-			}
-			if err = os.MkdirAll(base, 0755); err == nil {
-				err = os.WriteFile(filepath.Join(base, "mcp.yml"), data, 0644)
-			}
-			if err != nil {
-				http.Error(w, err.Error(), 500)
+			if _, err := library.AddServer(s.dir, body.Server, body.Replace); err != nil {
+				libraryWriteError(w, err)
 				return
 			}
 		default:
@@ -179,4 +144,83 @@ func (s *server) libraryAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Error(w, "method not allowed", 405)
+}
+
+// libraryWriteError maps a library write failure to its status: 409 when the name
+// is taken, 400 for an invalid entry, and 500 otherwise.
+func libraryWriteError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, library.ErrExists):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, library.ErrInvalid):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	default:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// libraryDefaultsAPI adds the suggested entries (POST /api/library/defaults).
+// Names already in the library are reported as exists.
+func (s *server) libraryDefaultsAPI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	cookie, err := r.Cookie("tmux_agent")
+	if err != nil || !s.ok(cookie.Value) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	results, err := library.AddDefaults(s.dir, skill.Render("tagent"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]any{"results": results})
+}
+
+// libraryImportAPI lists what can be imported from this machine (GET) and imports
+// the named selections (POST). The POST body names items; it never carries a path.
+func (s *server) libraryImportAPI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.Method == http.MethodPost {
+		cookie, err := r.Cookie("tmux_agent")
+		if err != nil || !s.ok(cookie.Value) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+	}
+	home, _ := os.UserHomeDir()
+	if r.Method == http.MethodGet {
+		cands, warnings, err := library.Scan(home, s.dir)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if warnings == nil {
+			warnings = []string{}
+		}
+		if cands == nil {
+			cands = []library.Candidate{}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"candidates": cands, "warnings": warnings})
+		return
+	}
+	var body struct {
+		Items   []library.Selection `json:"items"`
+		Replace bool                `json:"replace"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body) != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	results, err := library.Import(home, s.dir, body.Items, body.Replace)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]any{"results": results})
 }

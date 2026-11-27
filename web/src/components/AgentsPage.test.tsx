@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { AgentsPage } from "./AgentsPage"
 import { enc } from "@/hooks/useRoute"
 
@@ -94,4 +94,63 @@ test("a tier role shows the candidate picked now and why, with a link to Routing
   expect(await screen.findByText(/claude\/haiku/)).toBeTruthy()
   expect(screen.getByText(/first candidate with quota/)).toBeTruthy()
   expect(screen.getByRole("link", { name: /routing/i }).getAttribute("href")).toBe("#/routing")
+})
+
+const library = { skills: [{ name: "a", source: "library" }, { name: "demo", source: "claude-user" }], servers: [{ name: "fs", command: "fs-mcp", approved: false }] }
+function withLibrary(role: object) {
+  mocks.api.mockReset().mockImplementation(async (p: string) =>
+    p.startsWith("/api/roles") ? [role] : p === "/api/library" ? library : { path: "", limits: {}, when_exhausted: "block", providers: [], tiers: [] })
+}
+
+test("skills are checkboxes: harness default is unset, a list is exactly the checked items", async () => {
+  withLibrary(dev)
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  const skills = screen.getByLabelText("Skills")
+  expect((within(skills).getByRole("checkbox", { name: "Skills harness default" }) as HTMLInputElement).checked).toBe(true)
+  expect(within(skills).queryByRole("checkbox", { name: "demo" })).toBeNull() // native skills cannot be picked
+  fireEvent.click(within(skills).getByRole("checkbox", { name: "Skills harness default" })) // now a list, empty = none
+  fireEvent.click(within(skills).getByRole("checkbox", { name: "a" }))
+  expect(within(skills).getByText(/Applied:/).textContent).toContain("a")
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(mocks.send).toHaveBeenCalled())
+  expect(lastBody()).toMatchObject({ skills: ["a"], mcp: null })
+})
+
+test("a saved selection is checked again when the role is reopened", async () => {
+  withLibrary({ ...dev, skills: ["a"], mcp: [] })
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  expect((within(screen.getByLabelText("Skills")).getByRole("checkbox", { name: "a" }) as HTMLInputElement).checked).toBe(true)
+})
+
+test("pi cannot pick MCP servers one by one", async () => {
+  withLibrary({ ...dev, harness: "pi", model: "", effort: "" })
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  const mcp = screen.getByLabelText("MCP servers")
+  expect((within(mcp).getByRole("checkbox", { name: "tagent" }) as HTMLInputElement).disabled).toBe(true)
+  expect(within(mcp).getByText(/Pi cannot select MCP servers one by one/)).toBeTruthy()
+})
+
+test("an unapproved MCP server shows that it needs approval, and a name no longer in the library stays visible", async () => {
+  withLibrary({ ...dev, mcp: ["fs", "gone"] })
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  const mcp = screen.getByLabelText("MCP servers")
+  expect(within(mcp).getByText("needs approval")).toBeTruthy()
+  expect(within(mcp).getByText("not in library")).toBeTruthy()
+  expect((within(mcp).getByRole("checkbox", { name: "gone" }) as HTMLInputElement).checked).toBe(true)
+})
+
+test("a library that fails to load shows an error and the role still saves", async () => {
+  mocks.api.mockReset().mockImplementation(async (p: string) =>
+    p.startsWith("/api/roles") ? [dev] : p === "/api/library" ? Promise.reject(new Error("boom")) : { path: "", limits: {}, when_exhausted: "block", providers: [], tiers: [] })
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  expect(await screen.findByRole("alert")).toBeTruthy()
+  fireEvent.change(screen.getByLabelText("Effort"), { target: { value: "high" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(mocks.send).toHaveBeenCalled())
+  expect(lastBody()).toMatchObject({ name: "dev", effort: "high" })
 })

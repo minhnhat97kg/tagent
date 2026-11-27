@@ -55,20 +55,9 @@ func Load(root string) (*Library, error) {
 				continue
 			}
 			p := filepath.Join(base, "skills", e.Name())
-			b, er := os.ReadFile(filepath.Join(p, "SKILL.md"))
+			name, er := skillNameIn(p)
 			if er != nil {
 				l.Invalid["skill:"+e.Name()] = er
-				continue
-			}
-			name := e.Name()
-			for _, line := range strings.Split(string(b), "\n") {
-				if strings.HasPrefix(line, "name:") {
-					name = strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "name:")), "\"'")
-					break
-				}
-			}
-			if !skillName.MatchString(name) { // the name becomes a file name in generated homes
-				l.Invalid["skill:"+e.Name()] = fmt.Errorf("skill name %q: use letters, digits, ., - and _", name)
 				continue
 			}
 			l.Skills[name] = Skill{Name: name, Path: p, Source: "library"}
@@ -126,6 +115,26 @@ func Load(root string) (*Library, error) {
 		return l, er
 	}
 	return l, nil
+}
+
+// skillNameIn returns the name the library uses for the skill in dir: the
+// SKILL.md "name:" line, or the directory name when there is none.
+func skillNameIn(dir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	if err != nil {
+		return "", err
+	}
+	name := filepath.Base(dir)
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "name:") {
+			name = strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "name:")), "\"'")
+			break
+		}
+	}
+	if !skillName.MatchString(name) { // the name becomes a file name in generated homes
+		return name, fmt.Errorf("skill name %q: use letters, digits, ., - and _", name)
+	}
+	return name, nil
 }
 
 // Fingerprint identifies the exact server configuration requiring approval.

@@ -112,6 +112,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdTask(rest, stdout, stderr)
 	case "mcp":
 		return cmdMCP(stdout, stderr)
+	case "library":
+		return cmdLibrary(rest, stdout, stderr)
 	case "memory":
 		return cmdMemory(rest, stdout, stderr)
 	case "pane":

@@ -97,7 +97,16 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 			if err := os.WriteFile(filepath.Join(plugin, ".claude-plugin", "plugin.json"), manifest, 0600); err != nil {
 				return nil, err
 			}
-			skillArgs = append(skillArgs, "--plugin-dir", plugin)
+			// --plugin-dir only adds, so the claude-native skills are switched off for this process.
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return nil, err
+			}
+			settings, err := exclusiveSkillSettings(dir, home, tasks.MainRoot(o.ConfigDir))
+			if err != nil {
+				return nil, err
+			}
+			skillArgs = append(skillArgs, "--plugin-dir", plugin, "--settings", settings)
 		} else {
 			return nil, fmt.Errorf("skill list is not supported for %s", harness)
 		}
@@ -126,6 +135,38 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 	}
 	args, err := rc.Args(harness, mcpFile)
 	return append(args, skillArgs...), err
+}
+
+// exclusiveSkillSettings writes a settings file in dir that switches off every
+// claude user and project skill by name, for this launch only. The library's
+// copies load from the plugin under "tlib:<name>", which a bare name does not
+// match (checked on claude 2.1.332). Bundled skills cannot be listed from disk,
+// so they stay on. The file holds only skillOverrides: no credentials, and
+// nothing under ~/.claude is read for writing or changed.
+func exclusiveSkillSettings(dir, home, root string) (string, error) {
+	overrides := map[string]string{}
+	for _, s := range library.ListNative(home, root) {
+		if strings.HasPrefix(s.Source, "claude-") {
+			overrides[s.Name] = "off"
+		}
+	}
+	b, err := json.Marshal(map[string]any{"skillOverrides": overrides})
+	if err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(dir, "settings-*.json")
+	if err != nil {
+		return "", err
+	}
+	_, werr := f.Write(append(b, '\n'))
+	if err := f.Close(); werr == nil {
+		werr = err
+	}
+	if werr != nil {
+		os.Remove(f.Name())
+		return "", werr
+	}
+	return f.Name(), nil
 }
 
 // noteUnappliedLibrary tells the user, on stderr and on the ticket, that a remote
