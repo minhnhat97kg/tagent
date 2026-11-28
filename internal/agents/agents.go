@@ -15,12 +15,15 @@ import (
 )
 
 type Agent struct {
-	Name         string     `json:"name"`
-	Harness      string     `json:"harness"`
-	Model        string     `json:"model"`
-	Effort       string     `json:"effort"`
-	Tier         string     `json:"tier,omitempty"` // harness and model come from routing.yaml; Harness stays empty
-	Source       string     `json:"source"`         // repo, legacy, global or board
+	Name    string `json:"name"`
+	Harness string `json:"harness"`
+	Model   string `json:"model"`
+	Effort  string `json:"effort"`
+	Tier    string `json:"tier,omitempty"` // harness and model come from routing.yaml; Harness, Model and Effort stay empty
+	// Deprecated names the legacy harness, model or effort a role without a tier still
+	// carries in board.yaml. It runs on them until it is moved to a tier.
+	Deprecated   []string   `json:"deprecated,omitempty"`
+	Source       string     `json:"source"` // repo, legacy, global or board
 	Path         string     `json:"path"`
 	Instructions string     `json:"instructions"`
 	Running      int        `json:"running"`
@@ -62,7 +65,7 @@ func LivePanes() []LivePane {
 // List merges app-owned instruction files, legacy harness files, global files and
 // board.yaml roles. The process harness never filters the list: it only fills in
 // the harness of an agent that no board.yaml role configures. Repo wins over
-// global, and board values (harness, model, effort) win over everything.
+// global; a board tier wins over everything.
 func List(dir, harness string, live []LivePane) []Agent {
 	process := roles.Harness(harness)
 	cfg, _ := tasks.LoadBoardConfig(dir)
@@ -93,15 +96,22 @@ func List(dir, harness string, live []LivePane) []Agent {
 			out = append(out, Agent{Name: name, Source: "board"})
 			i = len(out) - 1
 		}
-		out[i].Tier, out[i].Model, out[i].Effort = r.Tier, r.Model, r.Effort
+		out[i].Tier = r.Tier
 		out[i].RoleContext = r.RoleContext
-		switch {
-		case r.Tier != "":
-			out[i].Harness, out[i].Effort = "", "" // a tier role takes no effort; its candidates in routing.yaml do
-		case r.Agent != "":
+		if r.Tier != "" {
+			out[i].Harness, out[i].Model, out[i].Effort = "", "", "" // a tier role runs on its candidates in routing.yaml
+			continue
+		}
+		if r.Agent != "" {
 			out[i].Harness = r.Agent
-		case out[i].Harness == "":
+		} else if out[i].Harness == "" {
 			out[i].Harness = process // a board-only role with no agent: runs on the process harness
+		}
+		out[i].Model, out[i].Effort = r.Model, r.Effort
+		for _, f := range []struct{ name, val string }{{"harness", r.Agent}, {"model", r.Model}, {"effort", r.Effort}} {
+			if f.val != "" {
+				out[i].Deprecated = append(out[i].Deprecated, f.name)
+			}
 		}
 	}
 	wfs := workflow.List(tasks.MainRoot(dir))

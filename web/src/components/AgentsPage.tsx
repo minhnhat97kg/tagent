@@ -5,8 +5,7 @@ import { api, send } from "@/api"
 import { usePoll } from "@/hooks/usePoll"
 import { enc } from "@/hooks/useRoute"
 import { Button } from "@/components/ui/button"
-import { contextList, contextText, editableKey, modelsIn, readOnlySource, roleTemplate, usedBySummary, withContext } from "@/lib/roles"
-import { useAppState } from "@/state"
+import { contextList, contextText, editableKey, readOnlySource, roleTemplate, usedBySummary, withContext } from "@/lib/roles"
 import type { Role, RoutingTier, RoutingView } from "@/types"
 import { PaneHeader } from "@/components/PaneChrome"
 import { ContextPicker, type LibraryItem } from "@/components/ContextPicker"
@@ -21,8 +20,14 @@ function TierInfo({ tier }: { tier?: RoutingTier }) {
   </div>
 }
 
-// AgentsPage edits the agent roles the board and the workflows use: a fixed harness and model or a routing tier, and instructions. A tier role takes no effort here; its candidate in routing.yaml sets it.
-// Model and effort apply to panes started after the save; running panes keep theirs. A tier takes its harness and model from routing.yaml at each dispatch.
+// AgentsPage edits the agent roles the board and the workflows use: a routing tier and instructions.
+// A tier takes its harness, model and effort from its candidates in routing.yaml at each dispatch.
+// A role with no tier, or one still on a legacy harness and model, gets the default tier when it is saved.
+// roleBody is what the page saves: the tier, instructions and context. Harness, model and effort are not sent.
+function roleBody(r: Role) {
+  return withContext({ name: r.name, source: r.source, path: r.path, instructions: r.instructions, tier: r.tier, skills: r.skills, mcp: r.mcp, tools: r.tools, allow: r.allow, deny: r.deny } as Role)
+}
+
 export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: boolean) => void }) {
   const path = "/api/roles?dir=" + enc(dir)
   const poll = usePoll(() => api<Role[]>(path), 2000, dir)
@@ -31,7 +36,6 @@ export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: bo
   // Only repo library skills can be picked; native skills are read-only here. tagent is built in.
   const librarySkills = (library.data?.skills ?? []).filter(s => s.source === "library")
   const libraryServers: LibraryItem[] = [{ name: "tagent", source: "built-in", approved: true }, ...(library.data?.servers ?? [])]
-  const { state } = useAppState()
   const roles = poll.data ?? []
   const [draft, setDraft] = useState<Role>()
   const [preview, setPreview] = useState(false)
@@ -42,6 +46,8 @@ export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: bo
   const dirty = !!draft && !!saved && editableKey(draft) !== editableKey(saved)
   useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false) }, [dirty, onDirty])
   const tierNames = [...new Set([...(routing.data?.tiers.map(t => t.name) ?? []), ...(draft?.tier ? [draft.tier] : [])])]
+  // The default tier is fast when routing has it, else the first tier by name (the same rule as the server).
+  const defaultTier = tierNames.includes("fast") ? "fast" : tierNames[0] ?? ""
   const readOnly = !draft || readOnlySource(draft.source)
   const copyable = !!draft && (readOnlySource(draft.source) || draft.source === "global")
 
@@ -56,30 +62,16 @@ export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: bo
     finally { setBusy(false) }
   }
   async function save(body: Role) {
-    if (await mutate("POST", withContext(body))) setDraft({ ...body })
-  }
-  function chooseTier(tier: string) {
-    if (draft) setDraft({ ...draft, tier, harness: "", model: "", effort: "", skills: undefined, mcp: undefined, tools: [], allow: [], deny: [] })
-  }
-  function chooseFixed(model: string) {
-    if (!draft) return
-    setDraft(draft.tier ? { ...draft, tier: undefined, harness: "claude", model, effort: keepEffort("claude", draft.effort) } : { ...draft, model })
+    if (await mutate("POST", roleBody(body))) setDraft({ ...body })
   }
   function create() {
     const name = prompt("Agent name (letters, numbers, - or _)")
     if (!name) return
     if (roles.some(r => r.name === name)) { setError(`Agent ${name} already exists`); return }
-    void mutate("POST", { name, harness: "claude", instructions: roleTemplate(name) }).then(ok => {
-      if (ok) setDraft({ name, harness: "claude", model: "", effort: "", source: "repo", path: "", instructions: roleTemplate(name), running: 0, panes: [], usedBy: null })
+    void mutate("POST", { name, tier: defaultTier, instructions: roleTemplate(name) }).then(ok => {
+      if (ok) setDraft({ name, harness: "", model: "", effort: "", tier: defaultTier, source: "repo", path: "", instructions: roleTemplate(name), running: 0, panes: [], usedBy: null })
     })
   }
-  // A tier's fixed alternative is Claude. Claude's model list never falls back to other harnesses' ids.
-  // Effort is per harness, from its served list; a tier role takes none here (its candidates in routing.yaml do).
-  const keepEffort = (h: string, effort: string) => (state?.efforts?.[h] ?? []).includes(effort) ? effort : ""
-  const fixedHarness = draft?.tier ? "claude" : draft?.harness ?? ""
-  const listed = state?.models?.[fixedHarness] ?? []
-  const models = [...new Set([...(listed.length || fixedHarness === "claude" ? listed : modelsIn(roles)), ...(draft?.model ? [draft.model] : [])])]
-  const levels = draft ? state?.efforts?.[draft.harness] ?? [] : []
   const fieldClass = "w-full rounded border bg-background p-2 text-sm disabled:opacity-60"
 
   return <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-card">
@@ -94,45 +86,35 @@ export function AgentsPage({ dir, onDirty }: { dir: string; onDirty?: (dirty: bo
         {roles.map(r => <button key={r.source + r.name} onClick={() => open(r)} aria-current={draft?.name === r.name}
           className={`block w-full border-b px-3 py-2 text-left hover:bg-accent ${draft?.name === r.name ? "bg-accent" : ""}`}>
           <div className="flex items-center gap-1.5 text-[13px] font-medium">{r.name}<span className="text-[10.5px] font-normal text-muted-foreground">{r.source === "global" ? "global" : "local"}</span>{r.running > 0 && <span className="ml-auto text-[11px] text-emerald-600">● {r.running}</span>}</div>
-          <p className="truncate text-[11.5px] text-muted-foreground">{r.tier ? `tier ${r.tier}` : `${r.harness}${r.model ? ` · ${r.model}` : ""}`}</p>
+          <p className="truncate text-[11.5px] text-muted-foreground">{r.tier ? `tier ${r.tier}` : "no tier yet"}</p>
           <p className="line-clamp-2 text-[11px] text-muted-foreground">{usedBySummary(r)}</p>
         </button>)}
       </nav>
-      {!draft ? <div className="hidden flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground md:flex">Select an agent to edit its instructions, its harness and model, or its tier.<Button size="xs" variant="outline" disabled={busy} onClick={create}><Plus />New agent</Button></div> :
+      {!draft ? <div className="hidden flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground md:flex">Select an agent to edit its instructions or its tier.<Button size="xs" variant="outline" disabled={busy} onClick={create}><Plus />New agent</Button></div> :
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5">
             <h3 className="mr-auto truncate text-[13px] font-semibold">{draft.name}{dirty && <span className="ml-1 text-amber-600">•</span>}<span className="ml-2 text-[11px] font-normal text-muted-foreground">{draft.source === "global" ? "global" : "local"}{draft.path ? ` · ${draft.path}` : ""}</span></h3>
             {copyable && <Button size="xs" variant="outline" disabled={busy} onClick={() => void save({ ...draft, source: "repo", path: "" })}><Copy />Copy to repo</Button>}
             {!readOnly && <>
-                <Button size="xs" variant="outline" disabled={busy || !dirty} onClick={() => void save(draft)}><Save />Save</Button>
+                <Button size="xs" variant="outline" disabled={busy || !dirty || !tierNames.length} onClick={() => void save(draft)}><Save />Save</Button>
                 {draft.source !== "global" && <Button size="xs" variant="ghost" aria-label="Delete agent" disabled={busy} onClick={() => { if (confirm(draft.path ? `Delete ${draft.name}? Its instruction file ${draft.path} is removed too.` : `Delete ${draft.name} from board.yaml?`)) void mutate("DELETE", { name: draft.name }).then(ok => { if (ok) setDraft(undefined) }) }}><Trash2 /></Button>}
               </>}
           </div>
           {error && <p role="alert" className="shrink-0 whitespace-pre-wrap border-b bg-destructive/5 px-3 py-1.5 text-xs text-destructive">{error}</p>}
-          {copyable && <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">{draft.source === "legacy" ? `Legacy harness file (${draft.path}): read-only here. Copy it to .tasks/agents to change it.` : `Global agent (${draft.path}): instruction edits apply in every repo. Harness, model, effort and tier are saved to this repo's board.yaml. Copy it to the repo to change it here only.`}</p>}
+          {copyable && <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">{draft.source === "legacy" ? `Legacy harness file (${draft.path}): read-only here. Copy it to .tasks/agents to change it.` : `Global agent (${draft.path}): instruction edits apply in every repo. The tier is saved to this repo's board.yaml. Copy it to the repo to change it here only.`}</p>}
           <div className="grid gap-3 p-3 sm:grid-cols-3">
-            {!draft.tier && <label className="text-[12px] font-medium">Harness
-              <select aria-label="Harness" className={fieldClass} disabled={readOnly} value={draft.harness} onChange={e => setDraft({ ...draft, harness: e.target.value, model: "", effort: keepEffort(e.target.value, draft.effort) })}>
-                {(state?.harnesses ?? []).map(h => <option key={h} value={h}>{h}</option>)}
-              </select></label>}
-            <label className="text-[12px] font-medium">Model
-              <select aria-label="Model" className={fieldClass} disabled={readOnly} value={draft.tier ? `tier:${draft.tier}` : draft.model}
-                onChange={e => e.target.value.startsWith("tier:") ? chooseTier(e.target.value.slice(5)) : chooseFixed(e.target.value)}>
-                {tierNames.length > 0 && <optgroup label="Tier">{tierNames.map(t => <option key={t} value={`tier:${t}`}>{t}</option>)}</optgroup>}
-                <optgroup label="Fixed">
-                  <option value="">default</option>
-                  {!listed.length ? (draft.model ? <option value={draft.model}>fixed model</option> : null) : models.map(m => <option key={m} value={m}>{m}</option>)}
-                </optgroup>
-              </select>
-              {!draft.tier && !listed.length && <><input aria-label="Model name" list="agent-models" className={`${fieldClass} mt-1`} disabled={readOnly} value={draft.model} placeholder="default" onChange={e => setDraft({ ...draft, model: e.target.value })} />
-                <datalist id="agent-models">{models.map(m => <option key={m} value={m} />)}</datalist></>}</label>
-            {!draft.tier && <label className="text-[12px] font-medium">Effort
-              <select aria-label="Effort" className={fieldClass} disabled={readOnly || !levels.length} value={draft.effort} onChange={e => setDraft({ ...draft, effort: e.target.value })}>
-                <option value="">default</option>
-                {levels.map(l => <option key={l} value={l}>{l}</option>)}
-              </select></label>}
+            <label className="text-[12px] font-medium">Tier
+              <select aria-label="Tier" className={fieldClass} disabled={readOnly || !tierNames.length} value={draft.tier ?? ""} onChange={e => setDraft({ ...draft, tier: e.target.value })}>
+                {!draft.tier && <option value="">{tierNames.length ? "Choose a tier" : "No tiers"}</option>}
+                {tierNames.map(t => <option key={t} value={t}>{t}</option>)}
+              </select></label>
           </div>
-          {draft.tier ? <TierInfo tier={routing.data?.tiers.find(t => t.name === draft.tier)} /> : <p className="px-3 text-[11.5px] text-muted-foreground">Model and effort apply to new panes only. Used by: {usedBySummary(draft)}.</p>}
+          {!tierNames.length && <p className="px-3 text-[11.5px] text-muted-foreground">No routing tiers yet, so agents cannot be saved. <a href="#/routing" className="underline">Add tiers on the Routing page</a>.</p>}
+          {draft.tier ? <TierInfo tier={routing.data?.tiers.find(t => t.name === draft.tier)} /> : <div className="px-3 text-[11.5px] text-muted-foreground">
+            {draft.deprecated?.length ? <p>Fixed {draft.deprecated.join(", ")} is deprecated and still runs this role. Switch it to a tier.</p> : <p>No tier yet. Saving gives it the default tier{defaultTier ? ` ${defaultTier}` : ""}.</p>}
+            <p>Used by: {usedBySummary(draft)}.</p>
+            {!readOnly && defaultTier && <Button size="xs" variant="outline" className="mt-1" onClick={() => setDraft({ ...draft, tier: defaultTier })}>Switch to tier {defaultTier}</Button>}
+          </div>}
           <div className="grid gap-3 p-3 sm:grid-cols-3">
             {library.error && <p role="alert" className="text-[11.5px] text-destructive sm:col-span-3">Couldn't load the library: {library.error.message}. Other fields still save.</p>}
             <ContextPicker label="Skills" items={librarySkills} value={draft.skills} disabled={readOnly || !!draft.tier}

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"tagent/internal/roles"
+	"tagent/internal/routing"
 	"tagent/internal/tasks"
 
 	"gopkg.in/yaml.v3"
@@ -21,35 +22,23 @@ var readOnlySources = []string{"global", "legacy"}
 
 func readOnly(source string) bool { return slices.Contains(readOnlySources, source) }
 
-// Save writes one agent: harness, model and effort go to its board.yaml role, and
-// plain-markdown instructions go to .tasks/agents/<name>.md. The file is always
-// resolved here from the repo's own view, never from the request, so a client
-// cannot aim a write, and legacy harness directories are never touched.
+// Save writes one agent. Its tier goes to its board.yaml role (the default tier when
+// it names none) and plain-markdown instructions go to .tasks/agents/<name>.md. Harness,
+// model and effort are not accepted: a role runs on the candidates of its tier. The
+// file is always resolved here from the repo's own view, never from the request, so a
+// client cannot aim a write, and legacy harness directories are never touched.
 func Save(dir, harness string, a Agent) error {
 	if !nameRe.MatchString(a.Name) {
 		return fmt.Errorf("agent name: start with a letter or digit, then letters, digits, - or _")
 	}
-	if a.Tier != "" {
-		if a.Model != "" || a.RoleContext.Set() {
-			return fmt.Errorf("tier %s: a tier role takes no model or context", a.Tier)
-		}
-		if a.Effort != "" {
-			return fmt.Errorf("tier %s: a tier role takes no effort; set it on the tier's candidate in routing.yaml", a.Tier)
-		}
-		a.Harness = ""
-	} else if !roles.KnownHarness(a.Harness) {
-		return fmt.Errorf("unknown harness %q (%s)", a.Harness, strings.Join(roles.HarnessNames(), ", "))
-	}
-	if err := tasks.ValidateEffort(a.Harness, a.Effort); err != nil {
-		return err
-	}
-	if strings.ContainsAny(a.Model, "\r\n") {
-		return fmt.Errorf("model must be one line")
+	if a.Harness != "" || a.Model != "" || a.Effort != "" {
+		return fmt.Errorf("agent %s: harness, model and effort are deprecated; choose a tier", a.Name)
 	}
 	if a.Source == "legacy" {
 		return fmt.Errorf("legacy agents are read-only; copy to the repo first")
 	}
 	cur, found := Find(dir, harness, a.Name)
+	curTier := cur.Tier // a save without a tier keeps the role's current one
 	// A global agent saved as global edits its file in place (every repo sees it);
 	// the path still comes from Find, never the request.
 	global := found && cur.Source == "global" && a.Source == "global"
@@ -71,17 +60,53 @@ func Save(dir, harness string, a Agent) error {
 	if a.Instructions != "" && !global {
 		path = roles.LocalPath(dir, a.Name)
 	}
-	if slices.Contains(boardNames(dir), a.Name) || a.Source == "board" || a.Tier != "" || a.Model != "" || a.Effort != "" || a.Harness == "pi" || a.ContextSet || (a.Instructions != "" && !global) {
+	if slices.Contains(boardNames(dir), a.Name) || a.Source == "board" || a.Tier != "" || a.ContextSet || (a.Instructions != "" && !global) {
+		tier := a.Tier
+		if tier == "" {
+			tier = curTier
+		}
+		// A save that sends no context keys (e.g. the TUI's tier cycle) keeps the role's current context.
+		hasContext := cur.RoleContext.Set()
+		if a.ContextSet {
+			hasContext = a.RoleContext.Set()
+		}
+		if tier != "" && hasContext {
+			return fmt.Errorf("agent %s: a tier role takes no skills, mcp, tools, allow or deny; remove those from the role first, then set the tier", a.Name)
+		}
+		// A role with no tier that keeps context stays on its legacy harness: a tier role cannot take context.
+		if tier != "" || !hasContext {
+			tier, err := checkTier(tier)
+			if err != nil {
+				return err
+			}
+			a.Tier = tier
+		}
 		if err := editBoard(dir, func(rs *yaml.Node) error { return setRole(rs, a) }); err != nil {
 			return err
 		}
 	}
-	// Empty instructions never write: a client that saves only model/effort must
+	// Empty instructions never write: a client that saves only context must
 	// not create or wipe the file.
 	if a.Instructions == "" {
 		return nil
 	}
 	return writeInstructions(a.Instructions, path)
+}
+
+// checkTier returns tier, or the default tier when it is empty. It fails when
+// routing has no tiers or tier is not one of them.
+func checkTier(tier string) (string, error) {
+	cfg, err := routing.Load()
+	if err != nil {
+		return "", err
+	}
+	if tier == "" {
+		return cfg.DefaultTier()
+	}
+	if _, ok := cfg.Tiers[tier]; !ok {
+		return "", fmt.Errorf("unknown tier %q; add it in Routing", tier)
+	}
+	return tier, nil
 }
 
 // Delete removes an agent's board role and its app-owned file. Read-only agents
@@ -182,7 +207,8 @@ func editBoard(dir string, edit func(roles *yaml.Node) error) error {
 	return writeAtomic(path, buf.Bytes())
 }
 
-// setRole upserts a role's agent, model and effort. Other keys (fresh_after) stay as they are.
+// setRole upserts a role's tier and drops any legacy agent, model and effort keys.
+// Other keys (fresh_after) stay as they are.
 func setRole(rs *yaml.Node, a Agent) error {
 	role := tasks.YAMLValue(rs, a.Name)
 	if role == nil {
@@ -192,11 +218,12 @@ func setRole(rs *yaml.Node, a Agent) error {
 	if role.Kind != yaml.MappingNode {
 		*role = yaml.Node{Kind: yaml.MappingNode}
 	}
-	// An empty value removes the key, so a tier role drops agent and model, and a fixed one drops tier.
 	tasks.SetYAMLField(role, "tier", a.Tier)
-	tasks.SetYAMLField(role, "agent", a.Harness)
-	tasks.SetYAMLField(role, "model", a.Model)
-	tasks.SetYAMLField(role, "effort", a.Effort)
+	if a.Tier != "" { // a legacy role keeps its agent, model and effort until it gets a tier
+		for _, legacy := range []string{"agent", "model", "effort"} {
+			removeKey(role, legacy)
+		}
+	}
 	if !a.ContextSet {
 		return nil
 	}
@@ -271,6 +298,7 @@ func EnsureFile(dir, harness string, a Agent) (Agent, error) {
 		return a, nil
 	}
 	a.Source = "repo"
+	a.Harness, a.Model, a.Effort = "", "", "" // List fills in the process harness; Save takes none
 	if a.Instructions == "" {
 		a.Instructions = Template(a.Name)
 	}

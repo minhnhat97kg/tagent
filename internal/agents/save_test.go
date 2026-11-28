@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"tagent/internal/roles"
+	"tagent/internal/routing"
 )
 
 const commentedBoard = `# project board
@@ -31,8 +32,20 @@ func setup(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(dir, ".tasks", "board.yaml"), []byte(commentedBoard), 0644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Dir(routing.Path()), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(routing.Path(), []byte(testRouting), 0644); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
+
+const testRouting = `tiers:
+  Smartest: [claude:opus]
+  balance: [claude:sonnet]
+  fast: [claude:haiku]
+`
 
 func board(t *testing.T, dir string) string {
 	t.Helper()
@@ -118,7 +131,7 @@ func TestLegacyDirsAreReadOnly(t *testing.T) {
 	if !ok || a.Source != "legacy" || a.Harness != "pi" || a.Instructions != "---\nname: old\ndescription: Old role\n---\nOld instructions." {
 		t.Fatalf("legacy: %+v", a)
 	}
-	if err := Save(dir, "pi", Agent{Name: "old", Harness: "pi", Instructions: "new"}); err == nil {
+	if err := Save(dir, "pi", Agent{Name: "old", Instructions: "new"}); err == nil {
 		t.Fatal("legacy file was written")
 	}
 	if err := Delete(dir, "pi", "old"); err == nil {
@@ -128,7 +141,7 @@ func TestLegacyDirsAreReadOnly(t *testing.T) {
 		t.Fatalf("legacy file changed: %s", b)
 	}
 	// Copy to repo creates the app-owned file and leaves the legacy one alone.
-	if err := Save(dir, "pi", Agent{Name: "old", Harness: "pi", Source: "repo", Instructions: "new"}); err != nil {
+	if err := Save(dir, "pi", Agent{Name: "old", Source: "repo", Instructions: "new"}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(roles.LocalPath(dir, "old")); string(b) != "new\n" {
@@ -144,16 +157,19 @@ func TestLegacyDirsAreReadOnly(t *testing.T) {
 
 func TestSaveKeepsCommentsAndFreshAfter(t *testing.T) {
 	dir := setup(t)
-	if err := Save(dir, "claude", Agent{Name: "planner", Harness: "pi", Model: "new-model", Effort: "low"}); err != nil {
+	if err := Save(dir, "", Agent{Name: "planner", Tier: "balance", Source: "board"}); err != nil {
 		t.Fatal(err)
 	}
 	b := board(t, dir)
-	for _, want := range []string{"# project board", "# the planner picks the plan", "model: new-model", "effort: low"} {
+	for _, want := range []string{"# project board", "# the planner picks the plan", "tier: balance"} {
 		if !strings.Contains(b, want) {
 			t.Fatalf("missing %q in:\n%s", want, b)
 		}
 	}
-	if err := Save(dir, "claude", Agent{Name: "reviewer", Harness: "claude", Model: "m"}); err != nil {
+	if strings.Contains(b, "agent: pi") {
+		t.Fatalf("legacy keys kept:\n%s", b)
+	}
+	if err := Save(dir, "", Agent{Name: "reviewer", Tier: "fast", Source: "board"}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(board(t, dir), "fresh_after: 3") {
@@ -183,7 +199,7 @@ func TestSaveRejectsBadInputAndLeavesBoardAlone(t *testing.T) {
 
 func TestSaveInstructionsAndDelete(t *testing.T) {
 	dir := setup(t)
-	if err := Save(dir, "claude", Agent{Name: "writer", Harness: "claude", Instructions: Template("writer")}); err != nil {
+	if err := Save(dir, "claude", Agent{Name: "writer", Instructions: Template("writer")}); err != nil {
 		t.Fatal(err)
 	}
 	path := roles.LocalPath(dir, "writer")
@@ -202,7 +218,7 @@ func TestSaveInstructionsAndDelete(t *testing.T) {
 	if b, _ := os.ReadFile(path); string(b) != "changed\n" {
 		t.Fatalf("not updated: %q", b)
 	}
-	if err := Save(dir, "claude", Agent{Name: "writer", Harness: "claude", Instructions: "x"}); err != nil {
+	if err := Save(dir, "claude", Agent{Name: "writer", Instructions: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "x\n" {
@@ -223,23 +239,24 @@ func TestSaveInstructionsAndDelete(t *testing.T) {
 }
 
 // Pi roles keep plain markdown instructions like every other harness.
-func TestSavePiInstructions(t *testing.T) {
+// Instructions saved for a role with no tier give it the default tier.
+func TestSaveInstructionsGetDefaultTier(t *testing.T) {
 	dir := setup(t)
-	if err := Save(dir, "claude", Agent{Name: "implementer", Harness: "pi", Source: "board", Instructions: "Implement it."}); err != nil {
+	if err := Save(dir, "", Agent{Name: "implementer", Source: "board", Instructions: "Implement it."}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(roles.LocalPath(dir, "implementer")); string(b) != "Implement it.\n" {
-		t.Fatalf("pi instructions: %q", b)
+		t.Fatalf("instructions: %q", b)
 	}
-	a, _ := Find(dir, "claude", "implementer")
-	if a.Harness != "pi" || a.Source != "repo" || a.Instructions != "Implement it." {
+	a, _ := Find(dir, "", "implementer")
+	if a.Tier != "fast" || a.Harness != "" || a.Source != "repo" || a.Instructions != "Implement it." {
 		t.Fatalf("implementer: %+v", a)
 	}
 }
 
 func TestEnsureFileCreatesAppFile(t *testing.T) {
 	dir := setup(t)
-	a, err := EnsureFile(dir, "claude", Agent{Name: "newbie", Harness: "pi", Source: "board"})
+	a, err := EnsureFile(dir, "claude", Agent{Name: "newbie", Source: "board"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +274,7 @@ func TestEnsureFileCreatesAppFile(t *testing.T) {
 	// A legacy file is copied into the repo, which is where edits go.
 	legacy := filepath.Join(roles.DirFor(dir, "claude"), "old.md")
 	writeFile(t, legacy, "old")
-	if _, err := EnsureFile(dir, "claude", Agent{Name: "old", Harness: "claude", Source: "legacy", Path: legacy}); err != nil {
+	if _, err := EnsureFile(dir, "claude", Agent{Name: "old", Source: "legacy", Path: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(roles.LocalPath(dir, "old")); string(b) != Template("old")+"\n" {
@@ -270,7 +287,7 @@ func TestSaveIgnoresRequestPath(t *testing.T) {
 	dir := setup(t)
 	victim := filepath.Join(t.TempDir(), "victim.md")
 	writeFile(t, victim, "keep")
-	if err := Save(dir, "claude", Agent{Name: "writer", Harness: "claude", Path: victim, Source: "repo", Instructions: "x"}); err != nil {
+	if err := Save(dir, "claude", Agent{Name: "writer", Path: victim, Source: "repo", Instructions: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(victim); string(b) != "keep" {
@@ -285,7 +302,7 @@ func TestSaveGlobalInPlaceAndCopy(t *testing.T) {
 	dir := setup(t)
 	before := board(t, dir)
 	writeFile(t, filepath.Join(roles.GlobalDir(), "gl.md"), "global\n")
-	if err := Save(dir, "claude", Agent{Name: "gl", Harness: "claude", Instructions: "global edited", Source: "global"}); err != nil {
+	if err := Save(dir, "claude", Agent{Name: "gl", Instructions: "global edited", Source: "global"}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(roles.GlobalDir(), "gl.md")); string(b) != "global edited\n" {
@@ -294,7 +311,7 @@ func TestSaveGlobalInPlaceAndCopy(t *testing.T) {
 	if exists(roles.LocalPath(dir, "gl")) || board(t, dir) != before {
 		t.Fatal("global edit leaked into the repo")
 	}
-	if err := Save(dir, "claude", Agent{Name: "gl", Harness: "claude", Instructions: "copy", Source: "repo"}); err != nil {
+	if err := Save(dir, "claude", Agent{Name: "gl", Instructions: "copy", Source: "repo"}); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(roles.GlobalDir(), "gl.md")); string(b) != "global edited\n" {
@@ -307,7 +324,7 @@ func TestSaveGlobalInPlaceAndCopy(t *testing.T) {
 
 func TestSaveRefusesTraversalName(t *testing.T) {
 	dir := setup(t)
-	if err := Save(dir, "claude", Agent{Name: "../x", Harness: "claude", Instructions: "x"}); err == nil {
+	if err := Save(dir, "claude", Agent{Name: "../x", Instructions: "x"}); err == nil {
 		t.Fatal("traversal name accepted")
 	}
 }
@@ -331,15 +348,15 @@ func TestSaveWithoutInstructionsKeepsFile(t *testing.T) {
 	path := roles.LocalPath(dir, "writer")
 	writeFile(t, path, "# writer\n\nHand written.\n")
 	before := readFile(t, path)
-	// A model-only save (web model/effort) must not create or drop the file.
-	if err := Save(dir, "claude", Agent{Name: "writer", Harness: "claude", Model: "m2"}); err != nil {
+	// A tier-only save must not create or drop the file.
+	if err := Save(dir, "", Agent{Name: "writer", Tier: "balance"}); err != nil {
 		t.Fatal(err)
 	}
 	if after := readFile(t, path); after != before {
 		t.Fatalf("instruction file rewritten:\n%s", after)
 	}
-	if !strings.Contains(board(t, dir), "model: m2") {
-		t.Fatal("model not saved")
+	if !strings.Contains(board(t, dir), "tier: balance") {
+		t.Fatal("tier not saved")
 	}
 }
 
@@ -356,30 +373,14 @@ func tasksBoard(dir string) string { return filepath.Join(dir, ".tasks", "board.
 
 func TestTierRoleRoundTrip(t *testing.T) {
 	dir := setup(t)
-	if err := Save(dir, "pi", Agent{Name: "planner", Tier: "fast", Source: "board"}); err != nil {
+	if err := Save(dir, "", Agent{Name: "planner", Tier: "fast", Source: "board"}); err != nil {
 		t.Fatal(err)
 	}
-	a, _ := Find(dir, "pi", "planner")
+	a, _ := Find(dir, "", "planner")
 	if a.Tier != "fast" || a.Harness != "" || a.Model != "" || a.Effort != "" {
 		t.Fatalf("tier role %+v", a)
 	}
-	if err := Save(dir, "pi", Agent{Name: "planner", Tier: "fast", Effort: "low", Source: "board"}); err == nil {
-		t.Fatal("tier with effort should be refused")
-	}
 	if b := board(t, dir); !strings.Contains(b, "# the planner picks the plan") || strings.Contains(b, "agent: pi") {
 		t.Fatalf("board after tier:\n%s", b)
-	}
-	if err := Save(dir, "pi", Agent{Name: "planner", Tier: "fast", Model: "x", Source: "board"}); err == nil {
-		t.Fatal("tier with model should be refused")
-	}
-	if err := Save(dir, "pi", Agent{Name: "planner", Harness: "claude", Model: "opus", Source: "board"}); err != nil {
-		t.Fatal(err)
-	}
-	a, _ = Find(dir, "pi", "planner")
-	if a.Tier != "" || a.Harness != "claude" || a.Model != "opus" {
-		t.Fatalf("fixed role %+v", a)
-	}
-	if b := board(t, dir); strings.Contains(b, "tier:") || !strings.Contains(b, "# the planner picks the plan") {
-		t.Fatalf("board after fixed:\n%s", b)
 	}
 }

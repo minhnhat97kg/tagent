@@ -141,6 +141,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "config":
 		return config.Dispatch(rest, stdout, stderr)
 	case "roles", "agents":
+		if cmd == "agents" && len(rest) > 0 && rest[0] == "migrate" {
+			return cmdAgentsMigrate(rest[1:], stdout, stderr)
+		}
 		wd, _ := os.Getwd()
 		if len(rest) > 0 { // roles <name>: print its prompt
 			def, ok := roles.GetIn(wd, rest[0])

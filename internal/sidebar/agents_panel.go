@@ -9,9 +9,7 @@ import (
 	"tagent/internal/agents"
 	"tagent/internal/harnessusage"
 	"tagent/internal/quota"
-	"tagent/internal/roles"
 	"tagent/internal/routing"
-	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -68,36 +66,30 @@ func tierNow(list []agents.Agent) map[string]string {
 	return out
 }
 
-// pickAgentTier moves the role to its next choice: the fixed harness, then each tier in routing.yaml.
+// pickAgentTier moves the role to the next tier in routing.yaml. A role with no tier starts on the default tier.
 func (m Model) pickAgentTier(a agents.Agent) Model {
 	rc, err := routing.Load()
 	if err != nil {
 		m.taskNotice = "! " + err.Error()
 		return m
 	}
-	choices := []string{""}
-	choices = append(choices, slices.Sorted(maps.Keys(rc.Tiers))...)
-	next := choices[(slices.Index(choices, a.Tier)+1)%len(choices)]
-	b := a
-	b.Model, b.Effort, b.Tier = "", "", next
-	if next == "" {
-		if b.Harness == "" {
-			b.Harness = roles.Harness(m.agentHarness())
-		}
-	} else {
-		// A tier role takes no harness, model or context; its candidate in routing.yaml sets the effort.
-		b.Harness, b.RoleContext, b.ContextSet = "", tasks.RoleContext{}, true
+	tiers := slices.Sorted(maps.Keys(rc.Tiers))
+	next, err := rc.DefaultTier()
+	if err != nil {
+		m.taskNotice = "! " + err.Error()
+		return m
 	}
+	if i := slices.Index(tiers, a.Tier); i >= 0 {
+		next = tiers[(i+1)%len(tiers)]
+	}
+	// Only the tier is saved: a listed agent still carries the legacy harness and model, which Save refuses.
+	b := agents.Agent{Name: a.Name, Source: a.Source, Tier: next}
 	if err := agents.Save(m.boardDir, m.agentHarness(), b); err != nil {
 		m.taskNotice = "! " + err.Error()
 		return m
 	}
 	m = m.loadAgents()
-	if next == "" {
-		m.taskNotice = "✓ " + a.Name + " runs on " + b.Harness + " (fixed harness and model)"
-	} else {
-		m.taskNotice = "✓ " + a.Name + " runs on tier " + next + " · now " + m.agentTierNow[next]
-	}
+	m.taskNotice = "✓ " + a.Name + " runs on tier " + next + " · now " + m.agentTierNow[next]
 	return m
 }
 
@@ -255,20 +247,16 @@ func (m Model) agentPanelKey(key string) (Model, tea.Cmd, bool) {
 		m.agentDetail, m.detailScroll = !m.agentDetail, 0
 	case "a":
 		m.taskForm, m.taskInput = "agent-new", ""
-	case "m", "e", "x", "p":
+	case "e", "x", "p":
 		a, ok := m.selectedAgent()
 		if !ok {
 			return m, nil, true
 		}
 		switch {
-		case (key == "x" || key == "m" || key == "e" || key == "p") && agentReadOnly(a):
+		case agentReadOnly(a):
 			m.taskNotice = "! " + a.Name + " is " + a.Source + ": read-only · copy it to the repo first"
 		case key == "p":
 			return m.pickAgentTier(a), nil, true
-		case key == "m" && a.Tier != "":
-			m.taskNotice = "! " + a.Name + " runs on tier " + a.Tier + ": pick p to change the tier; its harness, model and effort come from routing.yaml"
-		case key == "m":
-			m.taskForm, m.taskInput = "agent-model", a.Model
 		case key == "x":
 			m.agentDelete = a.Name
 		case key == "e":
@@ -285,7 +273,7 @@ func (m Model) agentPanelKey(key string) (Model, tea.Cmd, bool) {
 	return m, nil, true
 }
 
-// handleAgentForm takes the text for "m" (model) and "a" (new agent name).
+// handleAgentForm takes the name of a new agent ("a").
 func (m Model) handleAgentForm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch key.Type {
 	case tea.KeyEsc:
@@ -293,23 +281,8 @@ func (m Model) handleAgentForm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyBackspace, tea.KeyDelete, tea.KeyRunes, tea.KeySpace:
 		m.taskInput, _ = editText(m.taskInput, key)
 	case tea.KeyEnter:
-		input, form := strings.TrimSpace(m.taskInput), m.taskForm
+		input := strings.TrimSpace(m.taskInput)
 		m.taskForm = ""
-		if form == "agent-model" {
-			a, ok := m.selectedAgent()
-			if !ok {
-				return m, nil
-			}
-			a.Model = input
-			if err := agents.Save(m.boardDir, m.agentHarness(), a); err != nil {
-				m.taskNotice = "! " + err.Error()
-				return m, nil
-			}
-			m = m.loadAgents()
-			m.taskNotice = "✓ Model saved · applies to new panes"
-			return m, nil
-		}
-		harness := roles.Harness(m.agentHarness())
 		if strings.TrimSpace(input) == "" {
 			m.taskNotice = "! agent name required"
 			return m, nil
@@ -318,7 +291,7 @@ func (m Model) handleAgentForm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.taskNotice = "! agent " + input + " already exists"
 			return m, nil
 		}
-		a := agents.Agent{Name: input, Harness: harness, Source: "board"}
+		a := agents.Agent{Name: input, Source: "board"} // no tier: Save gives it the default tier
 		created, err := agents.EnsureFile(m.boardDir, m.agentHarness(), a)
 		if err != nil {
 			m.taskNotice = "! " + err.Error()
@@ -363,12 +336,12 @@ func (m Model) agentDefsKey(key string) (Model, tea.Cmd, bool) {
 func (m Model) agentDefsHints() []hint {
 	if m.agentDetail { // the detail replaces the list: the way back is the first hint
 		return []hint{
-			{"esc", "back", "esc", "back to the agent list"}, {"m", "model", "m", "model (new panes only)"}, {"p", "tier", "p", "pick a tier (routing.yaml)"}, {"e", "edit", "e", "edit instructions in $EDITOR"},
+			{"esc", "back", "esc", "back to the agent list"}, {"p", "tier", "p", "next tier (routing.yaml)"}, {"e", "edit", "e", "edit instructions in $EDITOR"},
 			{"", "", "j k ↑ ↓", "scroll the instructions"}, {"", "", "t", "back to Running"},
 		}
 	}
 	return []hint{
-		{"t", "running", "t", "back to the running agents"}, {"enter", "detail", "enter", "show detail"}, {"m", "model", "m", "model (new panes only)"}, {"p", "tier", "p", "pick a tier (routing.yaml)"}, {"a", "add", "a", "new agent"},
+		{"t", "running", "t", "back to the running agents"}, {"enter", "detail", "enter", "show detail"}, {"p", "tier", "p", "next tier (routing.yaml)"}, {"a", "add", "a", "new agent"},
 		{"Tab", "focus", "", ""}, {"", "", "j k ↑ ↓", "select agent"}, {"", "", "e", "edit instructions in $EDITOR"}, {"", "", "x", "delete agent (y/n confirm)"}, {"", "", "esc", "back to Running"},
 	}
 }

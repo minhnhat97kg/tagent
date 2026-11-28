@@ -26,16 +26,17 @@ export interface Agent {
 // Role is an agent definition from /api/roles: harness, model and effort from board.yaml, instructions from its file.
 export interface Role {
   name: string
-  harness: string
-  model: string
-  effort: string
+  harness: string // legacy: a role without a tier runs on it; "" for a tier role
+  model: string // legacy, as harness
+  effort: string // legacy, as harness
+  deprecated?: string[] // legacy fields a role without a tier still carries: harness, model, effort
   source: "repo" | "legacy" | "global" | "board"
   path: string
   instructions: string
   running: number
   panes: { pane: string; name: string; status: string }[] | null
   usedBy: string[] | null
-  tier?: string // harness and model come from routing.yaml; harness is ""
+  tier?: string // harness, model and effort come from routing.yaml's candidates
   // Context: undefined keeps the harness default; [] means none (skills, mcp only).
   skills?: string[]
   mcp?: string[]

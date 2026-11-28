@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -322,4 +324,17 @@ func (c Config) Select(tier string, snap quota.Snapshot, read Reader) (Choice, e
 		msg += ", earliest reset " + earliest.Local().Format("Jan 2 15:04")
 	}
 	return Choice{}, errors.New(msg)
+}
+
+// DefaultTier is the tier a role gets when it names none: fast if the config has
+// it, else the first tier by name. A config with no tiers is an error.
+func (c Config) DefaultTier() (string, error) {
+	if _, ok := c.Tiers["fast"]; ok {
+		return "fast", nil
+	}
+	names := slices.Sorted(maps.Keys(c.Tiers))
+	if len(names) == 0 {
+		return "", errors.New("no routing tiers; add one in Routing")
+	}
+	return names[0], nil
 }

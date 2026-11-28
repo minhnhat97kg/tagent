@@ -1,6 +1,7 @@
 # Quota routing (tiers)
 
-A board role can name a **tier** instead of a harness and model. When the
+A board role names a **tier**; a role on the legacy harness and model is deprecated (see
+[Agents](board.md#agents) and `tagent agents migrate`). When the
 dispatcher starts that role, it picks the harness and model from the account's
 routing config, using the quota left for each provider.
 
@@ -14,7 +15,7 @@ that button, and closes after Add, on Cancel or on Esc.
 Three layers:
 
 - **Workflow**: a step names a role. Unchanged.
-- **Role** (`.tasks/board.yaml`): `agent` + `model` (fixed), or `tier` (routed).
+- **Role** (`.tasks/board.yaml`): `tier` (routed). Legacy `agent` + `model` still read, deprecated.
 - **Routing** (`~/.config/tagent/routing.yaml`, global): each tier's candidates in order.
 
 ## Config
@@ -109,9 +110,9 @@ roles:
   dev: {tier: fast}
 ```
 
-A tier role sets only `tier`. It cannot set `agent`, `model`, `effort`, `skills`, `mcp`,
-`tools`, `allow` or `deny`: the harness and effort are chosen per dispatch by the candidate,
-and those lists are harness-specific. To run a role at a level, put `#level` on its candidate
+A tier role sets only `tier`. Its `skills`, `mcp`, `tools`, `allow` and `deny` are refused: those lists
+are harness-specific. A stale `agent`, `model` or `effort` on it is ignored with a deprecation warning, since
+the harness and effort are chosen per dispatch by the candidate. To run a role at a level, put `#level` on its candidate
 in the tier, e.g. `fast: [claude:haiku#medium]`.
 
 ## Selection
@@ -162,16 +163,13 @@ on the first candidate, since a one-shot CLI has no quota reading.
 The web UI and the TUI both save agent roles to the same files. Only the web Routing page
 edits `routing.yaml`; the TUI reads it, and changing a tier's candidates is web-only.
 
-- **Agents page**: the Model control lists "Tier" (the account's tiers) and "Fixed"
-  models. A tier role hides Harness and Effort and disables the context fields, and
-  shows the candidate it starts on now with its reason, with a link to this page. Effort
-  comes from that candidate's `#level`; a role has none. A fixed role's Effort lists its
-  harness's served levels. Choosing a fixed model switches the harness back to `claude`.
-- **Agents in the TUI**: `p` on an agent cycles it through the fixed harness and each tier in
-  `routing.yaml`, and saves at once; it sets the role's tier, not the tier's candidates. The
-  detail's Now row names the candidate the tier starts on now, skipping one out of quota, with
-  its reason. `m` sets a fixed role's model only. Its harness and effort are not editable in the
-  TUI; set them on the web Agents page or in `board.yaml`. `e` edits the instructions file only.
+- **Agents page**: a Tier dropdown lists the account's tiers. It shows the candidate the tier starts on now
+  with its reason, with a link to this page. The page has no harness, model or effort controls; a legacy role
+  shows a deprecation note and a **Switch to tier** button. Context fields are disabled on a tier role.
+- **Agents in the TUI**: `p` on an agent moves it to the next tier in `routing.yaml` and saves at once; it sets
+  the role's tier, not the tier's candidates. The detail's Now row names the candidate the tier starts on now,
+  skipping one out of quota, with its reason. There is no model key: harness, model and effort come only from
+  the tier's candidates. `e` edits the instructions file only.
 - **Routing page** (`#/routing`, linked from Usage): one card per tier. A node
   chart at the top shows the flow as chips joined by arrows, e.g. `Claude opus
   until 70%` → `Codex gpt-6.1-sol until 90%` → `block` (the end node is `run
@@ -212,7 +210,7 @@ edits `routing.yaml`; the TUI reads it, and changing a tier's candidates is web-
   routing config fail to load: dispatch blocks with the error, and the web save is refused (409).
 - Routed panes that no longer match stay running (they may be busy). Done closes them all, unless the ticket's worktree is kept for uncommitted changes.
 - Not included: retry at reset time, switching candidates mid-step after a
-  rate limit, quota for other pi providers, editing routing in the TUI, changing a fixed role's harness or effort in the TUI, an LLM proxy.
+  rate limit, quota for other pi providers, editing routing in the TUI, changing a role's harness, model or effort in the TUI, an LLM proxy.
 - A binary older than this change rejects `tier` in board.yaml (strict parsing).
   Reinstall and restart the dispatcher before adding tiers.
 - A binary older than the per-candidate thresholds reads `claude:opus@70` as a

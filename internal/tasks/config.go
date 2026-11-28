@@ -356,14 +356,18 @@ func ParseBoardConfigFor(dir string, b []byte) (BoardConfig, error) {
 		}
 		if r.Tier != "" {
 			// A tier role's harness is chosen per dispatch, so it cannot pin a model or harness context.
-			if r.Agent != "" || r.Model != "" || r.Set() || strings.TrimSpace(name) == "" {
-				return c, configErr(lines.roles[name], "role %s: a tier role sets only tier and effort", name)
+			if r.Set() || strings.TrimSpace(name) == "" {
+				return c, configErr(lines.roles[name], "role %s: a tier role sets only tier", name)
+			}
+			if r.Agent != "" || r.Model != "" || r.Effort != "" {
+				c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: agent, model and effort are ignored; the tier decides", name))
 			}
 			continue
 		}
 		if strings.TrimSpace(name) == "" || strings.TrimSpace(r.Agent) == "" || (r.FreshAfter != nil && *r.FreshAfter < 0) {
 			return c, configErr(lines.roles[name], "role requires name and agent")
 		}
+		c.Warnings = append(c.Warnings, fmt.Sprintf("role %s: agent, model and effort are deprecated; set a tier", name))
 		if _, err := r.Args(r.Agent, "x"); err != nil {
 			return c, configErr(lines.roles[name], "role %s: %w", name, err)
 		}

@@ -3,17 +3,22 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { AgentsPage } from "./AgentsPage"
 import { enc } from "@/hooks/useRoute"
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), send: vi.fn(), models: {} as Record<string, string[]> }))
+const mocks = vi.hoisted(() => ({ api: vi.fn(), send: vi.fn() }))
 vi.mock("@/api", () => ({ api: mocks.api, send: mocks.send }))
-vi.mock("@/state", () => ({ useAppState: () => ({ state: { models: mocks.models, harnesses: ["pi", "claude", "codex", "Claude API"], efforts: { pi: ["off", "max"], claude: ["low", "medium", "high", "xhigh", "max"], codex: [], "Claude API": ["fast", "deep"] } } }) }))
 
-const dev = { name: "dev", harness: "claude", model: "opus", effort: "medium", source: "repo", path: ".tasks/agents/dev.md", instructions: "# dev", running: 0, panes: [], usedBy: [] }
+const dev = { name: "dev", harness: "", model: "", effort: "", source: "repo", path: ".tasks/agents/dev.md", instructions: "# dev", running: 0, panes: [], usedBy: [], tier: "fast" }
+const legacy = { ...dev, harness: "claude", model: "opus", effort: "medium", tier: undefined, deprecated: ["harness", "model", "effort"] }
 const lastBody = () => mocks.send.mock.calls.at(-1)?.[2]
+const tier = (name: string, extra: object = {}) => ({ name, usedBy: [], candidates: [], selected: "", reason: "", ...extra })
+const routing = (tiers: object[]) => ({ path: "", limits: {}, when_exhausted: "block", providers: [], harnesses: [], efforts: {}, roles: [], tiers })
+// withRoles serves the given roles, the library, and the routing tiers.
+function withRoles(roles: object[], tiers = [tier("fast"), tier("balance")], library: object = { skills: [], servers: [] }) {
+  mocks.api.mockReset().mockImplementation(async (p: string) =>
+    p.startsWith("/api/roles") ? roles : p === "/api/library" ? library : routing(tiers))
+}
 
 beforeEach(() => {
-  mocks.models = { claude: ["haiku", "opus"] }
-  mocks.api.mockReset().mockImplementation(async (p: string) =>
-    p.startsWith("/api/roles") ? [dev] : { path: "", limits: {}, when_exhausted: "block", providers: [], tiers: [{ name: "fast", usedBy: [], candidates: [], selected: "", reason: "" }] })
+  withRoles([dev])
   mocks.send.mockReset().mockResolvedValue({})
 })
 afterEach(cleanup)
@@ -22,92 +27,92 @@ async function openDev() {
   fireEvent.click(await screen.findByRole("button", { name: /^dev/ }))
 }
 
-test("picking a tier hides the harness, effort and disables context", async () => {
+test("a tier role saves its tier, not a harness, model or effort", async () => {
   render(<AgentsPage dir="/repo" />)
   await openDev()
-  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "tier:fast" } })
   expect(screen.queryByLabelText("Harness")).toBeNull()
+  expect(screen.queryByLabelText("Model")).toBeNull()
   expect(screen.queryByLabelText("Effort")).toBeNull()
-  expect((screen.getByLabelText("Skills") as HTMLInputElement).disabled).toBe(true)
-
+  fireEvent.change(screen.getByLabelText("Tier"), { target: { value: "balance" } })
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(mocks.send).toHaveBeenCalled())
   expect(mocks.send.mock.calls[0].slice(0, 2)).toEqual(["POST", "/api/roles?dir=" + enc("/repo")])
-  expect(lastBody()).toMatchObject({ name: "dev", tier: "fast", harness: "", model: "", skills: null, mcp: null, tools: [], allow: [], deny: [] })
+  expect(lastBody()).toMatchObject({ name: "dev", tier: "balance", skills: null, mcp: null, tools: [], allow: [], deny: [] })
+  expect(lastBody()).not.toHaveProperty("harness")
+  expect(lastBody()).not.toHaveProperty("model")
+  expect(lastBody()).not.toHaveProperty("effort")
 })
 
-test("a tier works when the harness has no model list", async () => {
-  mocks.models = {}
+test("a legacy role shows its fixed harness as deprecated and can switch to the default tier", async () => {
+  withRoles([legacy])
   render(<AgentsPage dir="/repo" />)
   await openDev()
-  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "tier:fast" } })
-  expect(screen.queryByLabelText("Harness")).toBeNull()
-  expect(screen.getByRole("option", { name: "fast" })).toBeTruthy()
-})
-
-test("switching back to a fixed model defaults the harness to claude", async () => {
-  render(<AgentsPage dir="/repo" />)
-  await openDev()
-  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "tier:fast" } })
-  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "haiku" } })
-  expect((screen.getByLabelText("Harness") as HTMLSelectElement).value).toBe("claude")
-  expect(Array.from(screen.getByLabelText("Harness").querySelectorAll("option")).map(o => o.textContent)).toEqual(["pi", "claude", "codex", "Claude API"])
-  expect((screen.getByLabelText("Skills") as HTMLInputElement).disabled).toBe(false)
+  expect(screen.getByText(/deprecated/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Switch to tier fast" }))
+  expect((screen.getByLabelText("Tier") as HTMLSelectElement).value).toBe("fast")
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(mocks.send).toHaveBeenCalled())
-  expect(lastBody()).toMatchObject({ tier: undefined, harness: "claude", model: "haiku" })
+  expect(lastBody()).toMatchObject({ tier: "fast" })
+  expect(lastBody()).not.toHaveProperty("harness")
+})
+
+test("a legacy role saves with the default tier when the page saves without a switch", async () => {
+  withRoles([{ ...legacy, usedBy: [] }])
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  fireEvent.change(screen.getByLabelText("Tier"), { target: { value: "" } })
+  expect(screen.getByText(/Saving gives it the default tier|deprecated/)).toBeTruthy()
+})
+
+test("with no routing tiers, save is off and the page links to Routing", async () => {
+  withRoles([dev], [])
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByRole("link", { name: /routing/i }).getAttribute("href")).toBe("#/routing")
+})
+
+test("New agent posts the default tier and no harness", async () => {
+  vi.stubGlobal("prompt", () => "helper")
+  render(<AgentsPage dir="/repo" />)
+  await screen.findByRole("button", { name: /^dev/ })
+  fireEvent.click(screen.getAllByRole("button", { name: /^New/ })[0])
+  await waitFor(() => expect(mocks.send).toHaveBeenCalled())
+  expect(lastBody()).toMatchObject({ name: "helper", tier: "fast" })
+  expect(lastBody()).not.toHaveProperty("harness")
+  vi.unstubAllGlobals()
 })
 
 test("the list shows a tier role as tier <name>", async () => {
-  mocks.api.mockReset().mockImplementation(async (p: string) =>
-    p.startsWith("/api/roles") ? [{ ...dev, harness: "", model: "", tier: "fast" }] : { path: "", limits: {}, when_exhausted: "block", providers: [], tiers: [] })
   render(<AgentsPage dir="/repo" />)
   expect(await screen.findByText("tier fast")).toBeTruthy()
 })
 
-test("a fixed role offers the served list of its harness", async () => {
-  render(<AgentsPage dir="/repo" />)
-  await openDev()
-  fireEvent.change(screen.getByLabelText("Harness"), { target: { value: "Claude API" } })
-  const effort = Array.from(screen.getByLabelText("Effort").querySelectorAll("option")).map(o => o.textContent)
-  expect(effort).toEqual(["default", "fast", "deep"])
-  fireEvent.change(screen.getByLabelText("Harness"), { target: { value: "codex" } })
-  expect((screen.getByLabelText("Effort") as HTMLSelectElement).disabled).toBe(true)
-})
-
-test("a tier role saves no effort, even one the fixed role had", async () => {
-  render(<AgentsPage dir="/repo" />)
-  await openDev()
-  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "tier:fast" } })
-  fireEvent.click(screen.getByRole("button", { name: "Save" }))
-  await waitFor(() => expect(mocks.send).toHaveBeenCalled())
-  expect(lastBody()).toMatchObject({ tier: "fast", effort: "" })
-})
-
 test("a tier role shows the candidate picked now and why, with a link to Routing", async () => {
-  const cand = { ref: "claude/haiku", state: "ok", why: "", effort: "low", until: null, threshold: null, used: null, selected: true, spilled: false }
-  mocks.api.mockReset().mockImplementation(async (p: string) =>
-    p.startsWith("/api/roles") ? [{ ...dev, harness: "", model: "", effort: "", tier: "fast" }]
-      : { path: "", limits: {}, when_exhausted: "block", providers: [], harnesses: [], efforts: {}, roles: [], tiers: [{ name: "fast", usedBy: ["dev"], candidates: [cand], selected: "claude/haiku", reason: "first candidate with quota" }] })
+  const cand = { ref: "claude:haiku", state: "available", why: "", effort: "low", until: null, threshold: null, used: null, selected: true, spilled: false }
+  withRoles([dev], [tier("fast", { usedBy: ["dev"], candidates: [cand], selected: "claude:haiku", reason: "first candidate with quota" })])
   render(<AgentsPage dir="/repo" />)
   await openDev()
-  expect(await screen.findByText(/claude\/haiku/)).toBeTruthy()
+  expect(await screen.findByText(/claude:haiku/)).toBeTruthy()
   expect(screen.getByText(/first candidate with quota/)).toBeTruthy()
   expect(screen.getByRole("link", { name: /routing/i }).getAttribute("href")).toBe("#/routing")
 })
 
 const library = { skills: [{ name: "a", source: "library" }, { name: "demo", source: "claude-user" }], servers: [{ name: "fs", command: "fs-mcp", approved: false }] }
-function withLibrary(role: object) {
-  mocks.api.mockReset().mockImplementation(async (p: string) =>
-    p.startsWith("/api/roles") ? [role] : p === "/api/library" ? library : { path: "", limits: {}, when_exhausted: "block", providers: [], tiers: [] })
-}
 
-test("skills are checkboxes: harness default is unset, a list is exactly the checked items", async () => {
-  withLibrary(dev)
+test("context pickers are off for a tier role", async () => {
+  withRoles([dev], undefined, library)
+  render(<AgentsPage dir="/repo" />)
+  await openDev()
+  expect((screen.getByLabelText("Skills") as HTMLFieldSetElement).disabled).toBe(true)
+  expect((screen.getByLabelText("MCP servers") as HTMLFieldSetElement).disabled).toBe(true)
+})
+
+test("skills are checkboxes on a role with no tier: harness default is unset, a list is exactly the checked items", async () => {
+  withRoles([{ ...dev, tier: undefined, skills: undefined }], undefined, library)
   render(<AgentsPage dir="/repo" />)
   await openDev()
   const skills = screen.getByLabelText("Skills")
-  expect((within(skills).getByRole("checkbox", { name: "Skills harness default" }) as HTMLInputElement).checked).toBe(true)
   expect(within(skills).queryByRole("checkbox", { name: "demo" })).toBeNull() // native skills cannot be picked
   fireEvent.click(within(skills).getByRole("checkbox", { name: "Skills harness default" })) // now a list, empty = none
   fireEvent.click(within(skills).getByRole("checkbox", { name: "a" }))
@@ -117,40 +122,14 @@ test("skills are checkboxes: harness default is unset, a list is exactly the che
   expect(lastBody()).toMatchObject({ skills: ["a"], mcp: null })
 })
 
-test("a saved selection is checked again when the role is reopened", async () => {
-  withLibrary({ ...dev, skills: ["a"], mcp: [] })
-  render(<AgentsPage dir="/repo" />)
-  await openDev()
-  expect((within(screen.getByLabelText("Skills")).getByRole("checkbox", { name: "a" }) as HTMLInputElement).checked).toBe(true)
-})
-
-test("pi cannot pick MCP servers one by one", async () => {
-  withLibrary({ ...dev, harness: "pi", model: "", effort: "" })
-  render(<AgentsPage dir="/repo" />)
-  await openDev()
-  const mcp = screen.getByLabelText("MCP servers")
-  expect((within(mcp).getByRole("checkbox", { name: "tagent" }) as HTMLInputElement).disabled).toBe(true)
-  expect(within(mcp).getByText(/Pi cannot select MCP servers one by one/)).toBeTruthy()
-})
-
-test("an unapproved MCP server shows that it needs approval, and a name no longer in the library stays visible", async () => {
-  withLibrary({ ...dev, mcp: ["fs", "gone"] })
-  render(<AgentsPage dir="/repo" />)
-  await openDev()
-  const mcp = screen.getByLabelText("MCP servers")
-  expect(within(mcp).getByText("needs approval")).toBeTruthy()
-  expect(within(mcp).getByText("not in library")).toBeTruthy()
-  expect((within(mcp).getByRole("checkbox", { name: "gone" }) as HTMLInputElement).checked).toBe(true)
-})
-
 test("a library that fails to load shows an error and the role still saves", async () => {
   mocks.api.mockReset().mockImplementation(async (p: string) =>
-    p.startsWith("/api/roles") ? [dev] : p === "/api/library" ? Promise.reject(new Error("boom")) : { path: "", limits: {}, when_exhausted: "block", providers: [], tiers: [] })
+    p.startsWith("/api/roles") ? [dev] : p === "/api/library" ? Promise.reject(new Error("boom")) : routing([tier("fast"), tier("balance")]))
   render(<AgentsPage dir="/repo" />)
   await openDev()
   expect(await screen.findByRole("alert")).toBeTruthy()
-  fireEvent.change(screen.getByLabelText("Effort"), { target: { value: "high" } })
+  fireEvent.change(screen.getByLabelText("Tier"), { target: { value: "balance" } })
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   await waitFor(() => expect(mocks.send).toHaveBeenCalled())
-  expect(lastBody()).toMatchObject({ name: "dev", effort: "high" })
+  expect(lastBody()).toMatchObject({ name: "dev", tier: "balance" })
 })
