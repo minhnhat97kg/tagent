@@ -1,18 +1,25 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"tagent/internal/memgraph"
 	"tagent/internal/tasks"
+	"tagent/internal/ummem"
 )
 
-const memoryUsage = `usage: tagent memory <search|show|related|add-node|add-link|edit-node|edit-link|rm-node|rm-link|check> [args] [--scope repo|shared]
+const memoryUsage = `usage: tagent memory <search|show|related|add-node|add-link|edit-node|edit-link|rm-node|rm-link|check|recall|capture|forget> [args] [--scope repo|shared]
   search <words...> [--limit N]      (default scope: repo and shared)
   show <id>
   related <id> [--depth 1-3] [--limit N]
@@ -21,7 +28,61 @@ const memoryUsage = `usage: tagent memory <search|show|related|add-node|add-link
   edit-node <id> [--label L] [--content C] [--ref R] [--lang L] [--tags a,b]
   edit-link <id> --label L
   rm-node <id> | rm-link <id>        (user only)
-  check`
+  check
+  recall <words...> [--limit N=3] [--min-ratio F=0.5] [--max-chars N=1500] [--since 72h|7d|2026-11-01]
+                                     past captured turns of this repo, JSON hits
+  capture --source S [--session ID] [--role R] [--external-id ID] [--text T]
+                                     store one turn (reads stdin without --text); prints its trace id
+  forget <trace-id>                  (user only) delete one captured turn`
+
+// ummemProject is the ProjectID for the repo's recall store. Each repo has its
+// own database, so one fixed id is enough and survives a repo being moved.
+const ummemProject = "repo"
+
+// memoryIn is where capture reads turn text when --text is absent. Tests replace it.
+var memoryIn io.Reader = os.Stdin
+
+// recallHit is one recall result as printed by `tagent memory recall`.
+type recallHit struct {
+	UnitID   int64   `json:"unit_id"`
+	Kind     string  `json:"kind"`
+	Score    float64 `json:"score"`
+	Text     string  `json:"text"`
+	TraceIDs []int64 `json:"trace_ids"`
+}
+
+// openRecall opens <main root>/.tasks/ummem.db. With create false a missing
+// database returns (nil, nil), so reads never create one.
+func openRecall(wd string, create bool) (*ummem.Store, error) {
+	path := filepath.Join(tasks.MainRoot(wd), ".tasks", "ummem.db")
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) && !create {
+		return nil, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	return ummem.Open(context.Background(), path, ummem.Options{})
+}
+
+// parseSince reads --since as a duration back from now (Go syntax, or Nd for
+// days) or as a calendar date. Empty means no lower bound.
+func parseSince(s string, now time.Time) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		if n, err := strconv.Atoi(days); err == nil && n >= 0 {
+			return now.AddDate(0, 0, -n), nil
+		}
+	}
+	if d, err := time.ParseDuration(s); err == nil && d >= 0 {
+		return now.Add(-d), nil
+	}
+	if t, err := time.ParseInLocation("2006-01-02", s, now.Location()); err == nil {
+		return t, nil
+	}
+	return time.Time{}, fmt.Errorf("--since wants a duration (72h, 7d) or a date (2026-11-01), got %q", s)
+}
 
 // cmdMemory is the agent/user entry point to the memory graph. Reads print JSON.
 func cmdMemory(args []string, stdout, stderr io.Writer) int {
@@ -46,6 +107,14 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 	content := fs.String("content", "", "content")
 	ref := fs.String("ref", "", "file path or image source")
 	tags := fs.String("tags", "", "comma-separated tags")
+	text := fs.String("text", "", "capture: turn text (omit to read stdin)")
+	source := fs.String("source", "", "capture: where the turn came from, e.g. chat or tool")
+	session := fs.String("session", "", "capture: session id")
+	role := fs.String("role", "", "capture: speaker, e.g. user or assistant")
+	externalID := fs.String("external-id", "", "capture: idempotency key within the source")
+	minRatio := fs.Float64("min-ratio", 0.5, "recall: drop hits below this fraction of the best score")
+	maxChars := fs.Int("max-chars", 1500, "recall: total text budget in characters")
+	since := fs.String("since", "", "recall: only turns newer than this (duration or date)")
 
 	// Accept flags before or after positional arguments.
 	var pos []string
@@ -240,6 +309,116 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 			reps = append(reps, r)
 		}
 		return memJSON(stdout, reps)
+	case "recall":
+		if strings.TrimSpace(strings.Join(pos, " ")) == "" {
+			fmt.Fprintln(stderr, memoryUsage)
+			return exitUsage
+		}
+		n := *limit
+		if n == 0 {
+			n = 3
+		}
+		if n < 0 || *minRatio < 0 || *minRatio > 1 || *maxChars < 0 {
+			fmt.Fprintln(stderr, "memory: --limit must be positive, --min-ratio 0-1, --max-chars not negative")
+			return exitUsage
+		}
+		sinceT, err := parseSince(*since, time.Now())
+		if err != nil {
+			fmt.Fprintln(stderr, "memory:", err)
+			return exitUsage
+		}
+		st, err := openRecall(wd, false)
+		if err != nil {
+			return fail(err)
+		}
+		out := []recallHit{}
+		if st != nil {
+			defer st.Close()
+			hits, err := st.Search(context.Background(), ummem.Query{
+				Text:          strings.Join(pos, " "),
+				ProjectID:     ummemProject,
+				Since:         sinceT,
+				Limit:         n,
+				MinScoreRatio: *minRatio,
+				MaxChars:      *maxChars,
+			})
+			if err != nil {
+				return fail(err)
+			}
+			for _, h := range hits {
+				out = append(out, recallHit{UnitID: h.UnitID, Kind: h.Kind, Score: h.Score, Text: h.Text, TraceIDs: h.TraceIDs})
+			}
+		}
+		return memJSON(stdout, out)
+	case "capture":
+		if *source == "" {
+			fmt.Fprintln(stderr, "memory: capture needs --source")
+			return exitUsage
+		}
+		body := *text
+		if !set["text"] {
+			b, err := io.ReadAll(memoryIn)
+			if err != nil {
+				return fail(err)
+			}
+			body = string(b)
+		}
+		st, err := openRecall(wd, true)
+		if err != nil {
+			return fail(err)
+		}
+		defer st.Close()
+		id, err := st.Capture(context.Background(), ummem.CaptureInput{
+			ProjectID:  ummemProject,
+			Source:     *source,
+			SessionID:  *session,
+			Role:       *role,
+			ExternalID: *externalID,
+			Text:       body,
+		})
+		switch {
+		case errors.Is(err, ummem.ErrInvalid):
+			fmt.Fprintln(stderr, "memory:", err)
+			return exitUsage
+		case errors.Is(err, ummem.ErrConflict), errors.Is(err, ummem.ErrTombstoned):
+			fmt.Fprintln(stderr, "memory:", err)
+			return exitFailure
+		case err != nil:
+			return fail(err)
+		}
+		fmt.Fprintln(stdout, id)
+		return exitOK
+	case "forget":
+		if actor != "user" {
+			fmt.Fprintf(stderr, "memory: %s cannot forget; only the user can\n", actor)
+			return exitFailure
+		}
+		if !need(1) {
+			return exitUsage
+		}
+		id, err := strconv.ParseInt(pos[0], 10, 64)
+		if err != nil {
+			fmt.Fprintln(stderr, "memory: trace id must be a number")
+			return exitUsage
+		}
+		st, err := openRecall(wd, false)
+		if err != nil {
+			return fail(err)
+		}
+		if st == nil {
+			fmt.Fprintf(stderr, "memory: trace %d not found\n", id)
+			return exitFailure
+		}
+		defer st.Close()
+		if err := st.Tombstone(context.Background(), id); err != nil {
+			if errors.Is(err, ummem.ErrNotFound) {
+				fmt.Fprintf(stderr, "memory: trace %d not found\n", id)
+				return exitFailure
+			}
+			return fail(err)
+		}
+		fmt.Fprintln(stdout, "forgot", id)
+		return exitOK
 	}
 	fmt.Fprintln(stderr, memoryUsage)
 	return exitUsage

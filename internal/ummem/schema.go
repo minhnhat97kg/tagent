@@ -69,6 +69,34 @@ CREATE TRIGGER context_units_ad AFTER DELETE ON context_units BEGIN
   INSERT INTO fts_code (fts_code, rowid, text) VALUES ('delete', old.id, old.text);
 END;
 `,
+	// 2: storage. Each trace used to be copied into up to three window units,
+	// in fts_code and in context_units.text. Now windows store no text (it is
+	// assembled from their live traces on read) and fts_code covers turn units
+	// only. fts_text still indexes windows, so word ranking is unchanged. The
+	// one loss: a substring that spans two turns is no longer found by fts_code.
+	`
+DROP TRIGGER context_units_ai;
+DROP TRIGGER context_units_ad;
+DROP TABLE fts_code;
+CREATE VIRTUAL TABLE fts_code USING fts5(
+  text, content = 'context_units', content_rowid = 'id',
+  tokenize = 'trigram');
+INSERT INTO fts_code (rowid, text) SELECT id, text FROM context_units WHERE kind = 'turn';
+UPDATE context_units SET text = '' WHERE kind = 'window';
+
+CREATE TRIGGER context_units_ai AFTER INSERT ON context_units BEGIN
+  INSERT INTO fts_text (rowid, search_text) VALUES (new.id, new.search_text);
+END;
+CREATE TRIGGER context_units_ci AFTER INSERT ON context_units WHEN new.kind = 'turn' BEGIN
+  INSERT INTO fts_code (rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER context_units_ad AFTER DELETE ON context_units BEGIN
+  INSERT INTO fts_text (fts_text, rowid, search_text) VALUES ('delete', old.id, old.search_text);
+END;
+CREATE TRIGGER context_units_cd AFTER DELETE ON context_units WHEN old.kind = 'turn' BEGIN
+  INSERT INTO fts_code (fts_code, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+`,
 }
 
 // migrate applies every migration newer than the database's user_version,

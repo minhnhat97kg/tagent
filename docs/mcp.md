@@ -20,16 +20,20 @@ with tools than with a CLI guide:
 | `memory_edit_node` | `id` | `label`, `content`, `ref`, `lang`, `tags`, `scope` | `tagent memory edit-node` (your own nodes only) |
 | `memory_edit_link` | `id`, `label` | `scope` | `tagent memory edit-link` (your own links only) |
 | `memory_check` | | `scope` | `tagent memory check` (corrupt records, broken refs, dangling links) |
+| `memory_recall` | `query` | `limit` (1-10, default 3), `min_ratio` (0-1, default 0.5), `max_chars` (default 1500) | `tagent memory recall` (past captured turns of this repo, JSON hits) |
+| `memory_capture` | `text`, `source` | `session`, `role`, `external_id` | `tagent memory capture` (stores one turn, redacted; returns its trace id) |
 
-The memory tools use the graph described in [board.md](board.md#memory-graph). An agent can
+The memory graph tools use the graph described in [board.md](board.md#memory-graph). An agent can
 search and edit only what it created; the user can edit or delete anything. An MCP call from a
-tmux pane with no resolvable role is treated as an agent.
+tmux pane with no resolvable role is treated as an agent. The recall tools use a separate per-repo
+database, `.tasks/ummem.db`; nothing is captured or injected automatically, so an agent only
+stores or recalls what it asks for. Deleting a captured turn is user-only (`tagent memory forget`).
 
 A pane an agent adds is **read-only** in the web UI: its frame may only `GET`, plus read and write its own
 `/api/ext/<name>/data`. The user can add it to the layout and choose **Allow actions**; any later change to
 its HTML (including your own update) revokes that. You can only change a pane you created, never one the user wrote. Names are letters, digits, `-` and `_`; HTML is limited to 256 KiB.
 
-There is no delete tool, for tasks or memory. Deleting a memory node or link is user-only (`tagent memory rm-node|rm-link`). The server reads the working directory at start, so
+There is no delete tool, for tasks or memory. Deleting a memory node or link is user-only (`tagent memory rm-node|rm-link`), and so is forgetting a captured turn (`tagent memory forget`). The server reads the working directory at start, so
 start it from the repository (or worktree) that holds the board.
 
 ## Register it

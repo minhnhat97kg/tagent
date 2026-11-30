@@ -47,6 +47,10 @@ prompt; it is hand-edited and never listed as a role.
 Linked knowledge lives in the memory graph (`tagent memory`, or the `memory_*` MCP tools). It is
 not added to dispatch prompts; agents fetch nodes on demand with `search`, `show` and `related`.
 Roles with a custom tool allowlist must list `mcp__tagent__memory_*` to use it.
+Past conversation turns live in a separate per-repo store (`.tasks/ummem.db`). Agents look them up with
+`tagent memory recall` (`memory_recall`) and store durable facts with `tagent memory capture`
+(`memory_capture`); nothing is captured or injected into dispatch prompts automatically. The agent
+guide for this is in the installed skill; see [ummem.md](ummem.md) for how it works.
 The scraper dispatches (`@agent_scrape` on); `board run` runs in the foreground.
 Edit the board from the web Tasks header (Settings, `#/board/config`) or the TUI
 board: `B` shows the default workflow, roles and triggers, `E` opens `$EDITOR`. Saves are

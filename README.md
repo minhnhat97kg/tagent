@@ -485,6 +485,10 @@ Pi stats sum assistant token usage across all session branches from
 `~/.pi/agent/sessions` (or `$PI_CODING_AGENT_DIR/sessions`), including cache tokens.
 
 
+### Recall
+
+`tagent memory recall` searches past turns captured for the repo, kept in `<repo>/.tasks/ummem.db` (git-ignored with `.tasks/`). Nothing is captured or injected automatically. `tagent memory capture --source chat --role user --text "..."` (or stdin) stores a turn with secrets redacted, and `tagent memory recall <words...> [--limit 3] [--since 7d]` prints the best matches as JSON. `tagent memory forget <trace-id>` deletes one turn (user only). The MCP tools `memory_recall` and `memory_capture` wrap the first two; see [docs/mcp.md](docs/mcp.md). Architecture, data model, measured limits: [docs/ummem.md](docs/ummem.md).
+
 ### Statuses
 
 | | Meaning |

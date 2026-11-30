@@ -6,6 +6,22 @@
 // Phase 1 (this file set): traces with idempotent capture and redaction,
 // turn/window context units with trace provenance, FTS5 lexical search,
 // get, and tombstone deletion.
+//
+// Search ranks units with bm25 over two FTS5 indexes. The word index
+// (fts_text) covers every unit and matches whole words, including the parts of
+// snake_case and camelCase identifiers. The trigram index (fts_code) covers
+// turn units and matches substrings. It is queried only for code-like queries
+// (quoted text, identifiers, dotted or pathy tokens, brackets) or when the word
+// index returns fewer hits than requested, because it is the costly part of a
+// search. Stopwords are dropped from queries, and an AND over the terms is
+// tried before the OR, which is skipped when AND alone fills the candidate cut.
+// Results can be trimmed by Query.MinScore (absolute), MinScoreRatio (relative
+// to the best hit) and MaxChars (a size budget that prefers turns over windows).
+//
+// Storage: a window unit stores no text of its own. Its text is assembled from
+// its live traces on read, so each trace's text is kept in traces and in its
+// turn unit, not once per window. Schema 2 made this change; databases written
+// by schema 1 are upgraded in place.
 package ummem
 
 import (

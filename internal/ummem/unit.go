@@ -9,11 +9,21 @@ import (
 	"time"
 )
 
+// unitText is the text of a unit built from traces: their texts joined by newlines.
+func unitText(traces []Trace) string {
+	texts := make([]string, 0, len(traces))
+	for _, t := range traces {
+		texts = append(texts, t.Text)
+	}
+	return strings.Join(texts, "\n")
+}
+
 // insertUnit stores a context unit over traces (in order) and its provenance rows.
+// A window stores no text of its own (its traces hold it), so each trace's text
+// is kept once in traces and once per turn unit; see storedText.
 func insertUnit(ctx context.Context, q dbtx, kind string, traces []Trace) error {
 	first := traces[0]
 	tStart, tEnd := first.TS, first.TS
-	texts := make([]string, 0, len(traces))
 	for _, t := range traces {
 		if t.TS.Before(tStart) {
 			tStart = t.TS
@@ -21,15 +31,18 @@ func insertUnit(ctx context.Context, q dbtx, kind string, traces []Trace) error 
 		if t.TS.After(tEnd) {
 			tEnd = t.TS
 		}
-		texts = append(texts, t.Text)
 	}
-	text := strings.Join(texts, "\n")
+	text := unitText(traces)
 	sum := sha256.Sum256([]byte(text))
+	stored := text
+	if kind == "window" {
+		stored = ""
+	}
 	res, err := q.ExecContext(ctx, `INSERT INTO context_units
 		(project_id, workspace_id, kind, session_id, t_start, t_end, text, search_text, hash)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		first.ProjectID, first.WorkspaceID, kind, first.SessionID,
-		tStart.UnixNano(), tEnd.UnixNano(), text, splitForSearch(text), hex.EncodeToString(sum[:]))
+		tStart.UnixNano(), tEnd.UnixNano(), stored, splitForSearch(text), hex.EncodeToString(sum[:]))
 	if err != nil {
 		return err
 	}
@@ -101,7 +114,8 @@ type Unit struct {
 	Traces      []Trace
 }
 
-// Get returns a unit and the live traces it cites, in order.
+// Get returns a unit and the live traces it cites, in order. A window's text
+// is assembled from its live traces, since windows store none.
 func (s *Store) Get(ctx context.Context, unitID int64) (Unit, error) {
 	var u Unit
 	var tStart, tEnd int64
@@ -119,5 +133,11 @@ func (s *Store) Get(ctx context.Context, unitID int64) (Unit, error) {
 		t.session_id, t.role, t.ts, t.text, t.hash, t.redacted
 		FROM context_unit_traces ct JOIN traces t ON t.id = ct.trace_id
 		WHERE ct.unit_id = ? AND t.tombstoned_at IS NULL ORDER BY ct.ord`, unitID)
-	return u, err
+	if err != nil {
+		return Unit{}, err
+	}
+	if u.Kind == "window" {
+		u.Text = unitText(u.Traces)
+	}
+	return u, nil
 }
