@@ -42,3 +42,21 @@ func TestStatusPromptNextVar(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestPromptRemoteNoSkills(t *testing.T) {
+	local := WithSkills("Ticket 1", true)
+	if !strings.Contains(local, "`skill_list`") || !strings.Contains(local, "`skill_show NAME`") || !strings.Contains(local, "do not look for local skill files") {
+		t.Fatal(local)
+	}
+	remote := WithSkills("Ticket 1", false)
+	if !strings.Contains(remote, "skills come from the tagent MCP when available") || strings.Contains(remote, "Skills: none in this pane") || !strings.HasPrefix(remote, "Ticket 1") {
+		t.Fatal(remote)
+	}
+}
+
+func TestStatusPromptNoLongerNamesTheTagentSkill(t *testing.T) {
+	got := statusPrompt(tasks.Task{ID: "1"}, tasks.Status{ID: "build"}, tasks.Event{}, []string{"test"}, -1)
+	if strings.Contains(got, "load the tagent skill") {
+		t.Fatal(got)
+	}
+}

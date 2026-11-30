@@ -81,18 +81,20 @@ func TestCodexHomeGenerated(t *testing.T) {
 }
 
 // An unset field keeps what the user has; an empty list means none.
-func TestCodexHomeDefaultsAndNone(t *testing.T) {
+func TestCodexHomeAlwaysEmptySkills(t *testing.T) {
 	o, base := codexFixture(t)
 	home, config := codexConfig(t, o, "noskills", base)
 	if entries, _ := os.ReadDir(filepath.Join(home, "skills")); len(entries) != 0 || !strings.Contains(config, "[mcp_servers.old]") {
 		t.Errorf("skills none: %d skills\n%s", len(entries), config)
 	}
 	home, config = codexConfig(t, o, "nomcp", base)
-	if _, err := os.Stat(filepath.Join(home, "skills", "mine")); err != nil || strings.Contains(config, "mcp_servers") {
-		t.Errorf("mcp none: %v\n%s", err, config)
+	if entries, _ := os.ReadDir(filepath.Join(home, "skills")); len(entries) != 0 || strings.Contains(config, "mcp_servers") {
+		t.Errorf("mcp none: %d skills\n%s", len(entries), config)
 	}
-	if home, err := codexRoleHome(o, "plain", base); err != nil || home != "" {
-		t.Errorf("a role without a selection got a home: %q %v", home, err)
+	// A role without a selection still gets its own home: the user's config, and no skills.
+	home, config = codexConfig(t, o, "plain", base)
+	if entries, _ := os.ReadDir(filepath.Join(home, "skills")); len(entries) != 0 || !strings.Contains(config, "[mcp_servers.old]") {
+		t.Errorf("plain role: %d skills\n%s", len(entries), config)
 	}
 }
 

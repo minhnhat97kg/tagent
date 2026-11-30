@@ -295,6 +295,8 @@ func dispatchBoardAction(a board.Action) error {
 	if note != "" { // every prompt, first or resumed, names the ticket's browser paths
 		a.Prompt += "\n\n" + note
 	}
+	// Every prompt, first or resumed, says where skills come from. A remote or docker pane has no tagent MCP.
+	a.Prompt = board.WithSkills(a.Prompt, tmux.GetPaneOptionValue(pane, tmux.PaneAgentSrc) != tmux.AgentSrcRemote && container == "")
 	// Record what was actually sent; the run view reads these fields. Best effort:
 	// the audit line below still records delivery.
 	if a.Event.Task != "" {

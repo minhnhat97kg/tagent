@@ -45,7 +45,7 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 		rc.Skills, rc.MCP = nil, nil
 	}
 	if !rc.Set() {
-		return nil, nil
+		return tasks.DefaultArgs(harness), nil
 	}
 	if o.Remote.Host != "" || o.Container != "" { // neither has tagent's MCP servers
 		var err error
@@ -53,8 +53,10 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 			return nil, err
 		}
 	}
-	var skillArgs []string
+	// Native skills are off unless the role selects library skills.
+	skillArgs := tasks.DefaultArgs(harness)
 	if rc.Skills != nil && len(*rc.Skills) > 0 {
+		skillArgs = nil
 		lib, err := library.Load(tasks.MainRoot(o.ConfigDir))
 		if err != nil {
 			return nil, err

@@ -52,6 +52,7 @@ task move id status [--output k=v]... [comment]  Handoff along configured transi
   task [ls] from a chat pane   Listing is read-only; a chat pane may only change its own ticket
   mcp                          stdio MCP server for small models: task_show, task_move, task_comment, task_add, pane_add, pane_list (docs/mcp.md)
   library scan|import|init     Skills and MCP servers on this machine, copied into .tasks/library (import skill:NAME mcp:NAME, --all, --replace; init adds suggested defaults) (docs/board.md)
+  skill list|show NAME|search Q  Skills agents load through the tagent MCP: your .tasks/skills, ~/.config/tagent/skills, the built-in tagent skill and the public catalog (docs/skills.md)
   pane add NAME --file PATH|-  Add or update your web pane (read-only until the user allows actions); pane ls lists panes
   stats [ls|clear]             View or clear Claude/Codex/OpenCode/Pi usage
   ctx [--global] ...           Share notes (ls, add, rm, clear, scope)

@@ -5,9 +5,10 @@ import (
 	"strings"
 )
 
-// RoleContext limits what a role's agent can load and use. An unset field keeps
-// the harness default; an empty list means none. Args is the only mapping to
-// harness flags, and it rejects what a harness cannot express.
+// RoleContext limits what a role's agent can load and use. An unset MCP or tools
+// field keeps the harness default; an empty list means none. Skills are off
+// unless a list selects some (DefaultArgs). Args is the only mapping to harness
+// flags, and it rejects what a harness cannot express.
 type RoleContext struct {
 	Skills *[]string `yaml:"skills,omitempty" json:"skills,omitempty"`
 	MCP    *[]string `yaml:"mcp,omitempty" json:"mcp,omitempty"`
@@ -25,8 +26,24 @@ func ScoutContext() RoleContext {
 	return RoleContext{Skills: &none, MCP: &mcp, Tools: append([]string{"Read", "Grep", "Glob"}, ticket...), Allow: ticket, Deny: []string{"mcp__tagent__task_add"}}
 }
 
+// DefaultArgs switches off the harness's own skills for a launch that selects
+// none (the role has no skills list, or an empty one, or there is no role).
+// Claude's help: --disable-slash-commands "Disable all skills and commands". Pi:
+// --no-skills. Codex takes no flag: its launch home has no skills. The help of
+// opencode, gemini and copilot names no such switch, so the dispatch prompt is
+// the only guard there. A selected list is loaded by the launch, not here.
+func DefaultArgs(harness string) []string {
+	switch harness {
+	case "claude":
+		return []string{"--disable-slash-commands"}
+	case "pi":
+		return []string{"--no-skills"}
+	}
+	return nil
+}
+
 // Args returns the harness flags for c. mcpFile is the generated MCP config
-// that a non-empty MCP list points at.
+// that a non-empty MCP list points at. Skills are not here: see DefaultArgs.
 func (c RoleContext) Args(harness, mcpFile string) ([]string, error) {
 	var out []string
 	unsupported := func(field string) error {
@@ -34,9 +51,6 @@ func (c RoleContext) Args(harness, mcpFile string) ([]string, error) {
 	}
 	switch harness {
 	case "claude":
-		if c.Skills != nil && len(*c.Skills) == 0 {
-			out = append(out, "--disable-slash-commands")
-		}
 		if c.MCP != nil {
 			out = append(out, "--strict-mcp-config")
 			if len(*c.MCP) > 0 {
@@ -53,9 +67,6 @@ func (c RoleContext) Args(harness, mcpFile string) ([]string, error) {
 			out = append(out, "--disallowedTools="+strings.Join(c.Deny, ","))
 		}
 	case "pi":
-		if c.Skills != nil && len(*c.Skills) == 0 {
-			out = append(out, "--no-skills")
-		}
 		if c.MCP != nil {
 			if len(*c.MCP) > 0 {
 				return nil, unsupported("mcp server list (use none)")

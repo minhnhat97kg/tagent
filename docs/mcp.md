@@ -12,6 +12,9 @@ with tools than with a CLI guide:
 | `task_add` | `text` | `to`, `priority` (enum high/normal/low), `workflow` | `tasks.Add` |
 | `pane_add` | `name`, `html` | | Same as `tagent pane add NAME --file PATH`: writes `<config dir>/ui/<name>.html` ([custom panes](../README.md#custom-panes)) |
 | `pane_list` | | | Same as `tagent pane ls`: each pane, and whether the user or an agent made it |
+| `skill_list` | | | Lists the skills you can load: project and user skills, the built-in `tagent` skill and the public catalog (`tagent skill list`; [skills.md](skills.md)) |
+| `skill_show` | `name` | | Returns a skill's `SKILL.md`, headed by its source (`tagent skill show`). Follow it; do not look for skill files on disk |
+| `skill_search` | `query` | | Finds skills whose name or description contains the query (`tagent skill search`) |
 | `memory_search` | `query` | `limit` (1-50), `scope` (repo/shared; default both) | `tagent memory search` |
 | `memory_show` | `id` | `scope` | `tagent memory show` (full node, `broken_ref` flag) |
 | `memory_related` | `id` | `depth` (1-3), `limit` (default 20), `scope` | `tagent memory related` |
@@ -61,7 +64,7 @@ Use the absolute path to the binary. The server inherits the harness environment
 - **opencode**: native MCP (`opencode mcp add`). Verified against the installed CLI.
 - **pi**: no MCP in core. MCP comes from an extension package (`@earendil-works/pi-mcp`), installed in the local pi agent directory. Its config was not checked here, so wire it up by reading that package's docs.
 
-Small models are the main target. The skill names the MCP tools first and keeps
+Small models are the main target. The built-in tagent skill (`skill_show tagent`) names the MCP tools first and keeps
 the CLI as the fallback, so a harness without MCP still works.
 
 ## Not yet verified

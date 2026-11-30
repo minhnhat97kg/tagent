@@ -63,6 +63,12 @@ func (l *Lock) Release() { l.f.Close() }
 // Serve publishes this server in web.lock, then serves until it fails. The lock
 // is released on return.
 func (l *Lock) Serve(addr, token, dir string, fire ...board.Fire) error {
+	return l.ServeContext(context.Background(), addr, token, dir, fire...)
+}
+
+// ServeContext is Serve until ctx is done: the listener and the board discovery
+// stop with it, so nothing keeps dispatching after the caller is gone.
+func (l *Lock) ServeContext(ctx context.Context, addr, token, dir string, fire ...board.Fire) error {
 	defer l.f.Close()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -72,13 +78,22 @@ func (l *Lock) Serve(addr, token, dir string, fire ...board.Fire) error {
 	if _, err := l.f.WriteAt(b, 0); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := &server{token: token, dir: dir}
 	if len(fire) > 0 {
 		go s.discoverBoards(ctx, fire[0])
 	}
-	return http.Serve(ln, s.handler())
+	srv := &http.Server{Handler: s.handler()}
+	go func() {
+		<-ctx.Done()
+		srv.Close()
+	}()
+	err = srv.Serve(ln)
+	if ctx.Err() != nil {
+		return nil // stopped by ctx
+	}
+	return err
 }
 
 // Forward adds dir to the running server and returns the workspace it is listed as.

@@ -62,8 +62,8 @@ func TestMCPToolsRoundTrip(t *testing.T) {
 	}
 
 	tools := resp[1]["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 16 {
-		t.Fatalf("%d tools, want 16 (6 task + 10 memory)", len(tools))
+	if len(tools) != 19 {
+		t.Fatalf("%d tools, want 19 (6 task + 10 memory + 3 skill)", len(tools))
 	}
 	var sawMemory bool
 	for _, tl := range tools {

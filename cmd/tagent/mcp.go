@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 
+	"tagent/internal/skillsrc"
 	"tagent/internal/tasks"
 	"tagent/internal/version"
 )
@@ -141,7 +142,40 @@ func schema(required []string, props map[string]any) map[string]any {
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 
 func mcpTools() []mcpTool {
-	return append(taskMCPTools(), memoryMCPTools()...)
+	return append(append(taskMCPTools(), memoryMCPTools()...), skillMCPTools()...)
+}
+
+// skillMCPTools serve the skills of the project and the user, the built-in one
+// and the public catalog. Agents load a skill with skill_show; nothing is read from harness skill dirs.
+func skillMCPTools() []mcpTool {
+	env := func(wd string) skillsrc.Env { return skillsrc.Default(tasks.MainRoot(wd)) }
+	return []mcpTool{
+		{
+			Name:        "skill_list",
+			Description: "List the skills you can load: your custom skills, the built-in tagent skill and the public catalog.",
+			InputSchema: schema([]string{}, map[string]any{}),
+			run: func(wd string, a map[string]any) (string, error) {
+				entries, warnings := env(wd).List()
+				return skillsrc.Lines(entries, warnings), nil
+			},
+		},
+		{
+			Name:        "skill_show",
+			Description: "Show a skill by name from skill_list. Follow the returned text; do not look for skill files on disk.",
+			InputSchema: schema([]string{"name"}, map[string]any{"name": str("Skill name, as skill_list shows it")}),
+			run: func(wd string, a map[string]any) (string, error) {
+				return env(wd).Show(argStr(a, "name"))
+			},
+		},
+		{
+			Name:        "skill_search",
+			Description: "Find skills whose name or description contains the query.",
+			InputSchema: schema([]string{"query"}, map[string]any{"query": str("Words to look for")}),
+			run: func(wd string, a map[string]any) (string, error) {
+				return skillsrc.Lines(env(wd).Search(argStr(a, "query")), nil), nil
+			},
+		},
+	}
 }
 
 func taskMCPTools() []mcpTool {

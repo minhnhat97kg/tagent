@@ -1,0 +1,14 @@
+[
+  {"name": "pdf", "description": "Read, create, edit and extract PDF files, including forms.", "repo": "anthropics/skills", "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba", "path": "skills/pdf", "license": "Apache-2.0"},
+  {"name": "docx", "description": "Create, read and edit Word documents.", "repo": "anthropics/skills", "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba", "path": "skills/docx", "license": "Apache-2.0"},
+  {"name": "frontend-design", "description": "Guidance for distinctive, intentional UI design when building or restyling interfaces.", "repo": "anthropics/skills", "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba", "path": "skills/frontend-design", "license": "Apache-2.0"},
+  {"name": "webapp-testing", "description": "Test local web applications with Playwright.", "repo": "anthropics/skills", "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba", "path": "skills/webapp-testing", "license": "Apache-2.0"},
+  {"name": "mcp-builder", "description": "Guide for building MCP servers that let LLMs call external tools.", "repo": "anthropics/skills", "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba", "path": "skills/mcp-builder", "license": "Apache-2.0"},
+  {"name": "skill-creator", "description": "Create, modify and measure agent skills.", "repo": "anthropics/skills", "ref": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba", "path": "skills/skill-creator", "license": "Apache-2.0"},
+  {"name": "gh-fix-ci", "description": "Debug and fix failing GitHub pull request checks.", "repo": "openai/skills", "ref": "49f948faa9258a0c61caceaf225e179651397431", "path": "skills/.curated/gh-fix-ci", "license": "Apache-2.0"},
+  {"name": "security-threat-model", "description": "Repository-grounded threat modeling: trust boundaries and abuse paths.", "repo": "openai/skills", "ref": "49f948faa9258a0c61caceaf225e179651397431", "path": "skills/.curated/security-threat-model", "license": "Apache-2.0"},
+  {"name": "openai-docs", "description": "Answer how to build with OpenAI products and APIs from the official docs.", "repo": "openai/skills", "ref": "49f948faa9258a0c61caceaf225e179651397431", "path": "skills/.curated/openai-docs", "license": "Apache-2.0"},
+  {"name": "test-driven-development", "description": "Write the failing test first, before any feature or bug fix.", "repo": "obra/superpowers", "ref": "22f0b463e7a5e579904dd6211a520321035526f7", "path": "skills/test-driven-development", "license": "MIT"},
+  {"name": "systematic-debugging", "description": "Find the root cause of a bug or test failure before changing code.", "repo": "obra/superpowers", "ref": "22f0b463e7a5e579904dd6211a520321035526f7", "path": "skills/systematic-debugging", "license": "MIT"},
+  {"name": "brainstorming", "description": "Explore intent and design options before creative or feature work.", "repo": "obra/superpowers", "ref": "22f0b463e7a5e579904dd6211a520321035526f7", "path": "skills/brainstorming", "license": "MIT"}
+]

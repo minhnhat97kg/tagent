@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -61,7 +62,19 @@ func TestBackgroundWebTakesOverWhenLockFrees(t *testing.T) {
 		}
 		return false
 	}
-	go serveBackground("127.0.0.1:0", "mine")
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { serveBackground(ctx, "127.0.0.1:0", "mine"); close(done) }()
+	t.Cleanup(func() {
+		// The web server and its board discovery dispatch into whatever tmux
+		// server the next test sets up, so they must end with this test.
+		stop()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("background web did not stop")
+		}
+	})
 	time.Sleep(1500 * time.Millisecond)
 	if published() {
 		t.Fatal("background web reported itself while another instance held the lock")

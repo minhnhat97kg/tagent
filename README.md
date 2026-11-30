@@ -64,7 +64,7 @@ Requirements: tmux ≥ 2.9, git, Go (the version in `go.mod`).
 Options (environment variables): `TMUX_AGENT_DIR` (clone location),
 `TMUX_AGENT_BIN_DIR` (where the binary is linked), `TMUX_AGENT_REF`
 (branch/tag), `TMUX_AGENT_NO_TMUX=1` (don't touch tmux.conf),
-`TMUX_AGENT_NO_HARNESS=1` (don't install hooks/skills), `TAGENT_NO_RTK=1`
+`TMUX_AGENT_NO_HARNESS=1` (don't install hooks), `TAGENT_NO_RTK=1`
 (don't install rtk), `RTK_INSTALL_DIR` (rtk location, default the bin dir),
 `RTK_EDITION` (default `oss`, the Apache-2.0 build).
 
@@ -92,11 +92,11 @@ tagent uninstall <harness>     # remove exactly what install wrote
 
 | Harness | Exact status | Agent learns the CLI from |
 |---|---|---|
-| claude | hooks → `~/.claude/settings.json` | skill |
-| codex | hooks → `~/.codex/hooks.json` | skill |
-| pi | extension → `~/.pi/agent/extensions/tagent.ts` | skill |
-| opencode | plugin → `~/.config/opencode/plugins/tagent.js` | block in `AGENTS.md` |
-| gemini · copilot · amp | screen detection (scraper) | block in its instructions file |
+| claude | hooks → `~/.claude/settings.json` | tagent MCP (`skill_show`) |
+| codex | hooks → `~/.codex/hooks.json` | tagent MCP (`skill_show`) |
+| pi | extension → `~/.pi/agent/extensions/tagent.ts` | tagent MCP (`skill_show`) |
+| opencode | plugin → `~/.config/opencode/plugins/tagent.js` | tagent MCP (`skill_show`) |
+| gemini · copilot · amp | screen detection (scraper) | tagent MCP (`skill_show`) |
 
 **Token saver (rtk).** `tagent install` also installs
 [rtk](https://github.com/rtk-ai/rtk), a CLI proxy that compresses command

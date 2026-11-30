@@ -42,6 +42,16 @@ func TestEffortLaunch(t *testing.T) {
 							want += " -c " + setup.ShellQuote(`model_reasoning_effort="high"`)
 						}
 					}
+					// Native skills are off by default; codex has its own CODEX_HOME, checked below.
+					switch harness {
+					case "claude":
+						want += " --disable-slash-commands"
+					case "pi":
+						want += " --no-skills"
+					}
+					if strings.HasPrefix(command, "env CODEX_HOME=") {
+						command = "codex " + command[strings.Index(command, " codex ")+len(" codex "):]
+					}
 					if command != want {
 						t.Fatalf("command %q want %q", command, want)
 					}

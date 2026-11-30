@@ -55,7 +55,7 @@ func Load(root string) (*Library, error) {
 				continue
 			}
 			p := filepath.Join(base, "skills", e.Name())
-			name, er := skillNameIn(p)
+			name, _, er := SkillInfo(p)
 			if er != nil {
 				l.Invalid["skill:"+e.Name()] = er
 				continue
@@ -117,24 +117,44 @@ func Load(root string) (*Library, error) {
 	return l, nil
 }
 
-// skillNameIn returns the name the library uses for the skill in dir: the
-// SKILL.md "name:" line, or the directory name when there is none.
-func skillNameIn(dir string) (string, error) {
+// ValidSkillName reports whether name can name a skill: it becomes a file name.
+func ValidSkillName(name string) bool { return skillName.MatchString(name) }
+
+// SkillInfo reads the name and description of the skill in dir from its SKILL.md
+// frontmatter. The name falls back to the directory name.
+func SkillInfo(dir string) (name, description string, err error) {
 	b, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	name := filepath.Base(dir)
-	for _, line := range strings.Split(string(b), "\n") {
-		if strings.HasPrefix(line, "name:") {
-			name = strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "name:")), "\"'")
+	return ParseSkill(string(b), filepath.Base(dir))
+}
+
+// ParseSkill reads name and description from the frontmatter of a SKILL.md text
+// (the lines between the first two "---" lines). fallback is the name when the
+// frontmatter has none.
+func ParseSkill(text, fallback string) (name, description string, err error) {
+	name = fallback
+	lines := strings.Split(text, "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		lines = nil
+	}
+	hasName := false
+	for _, line := range lines[min(1, len(lines)):] {
+		if strings.TrimSpace(line) == "---" {
 			break
+		}
+		if v, ok := strings.CutPrefix(line, "name:"); ok && !hasName {
+			name, hasName = strings.Trim(strings.TrimSpace(v), "\"'"), true
+		}
+		if v, ok := strings.CutPrefix(line, "description:"); ok && description == "" {
+			description = strings.Trim(strings.TrimSpace(v), "\"'")
 		}
 	}
 	if !skillName.MatchString(name) { // the name becomes a file name in generated homes
-		return name, fmt.Errorf("skill name %q: use letters, digits, ., - and _", name)
+		return name, description, fmt.Errorf("skill name %q: use letters, digits, ., - and _", name)
 	}
-	return name, nil
+	return name, description, nil
 }
 
 // Fingerprint identifies the exact server configuration requiring approval.

@@ -1,6 +1,6 @@
 # tagent agent reference
 
-Full CLI and board reference for agents and humans. The short agent guide is the installed skill (`internal/skill/SKILL.md`); MCP setup is in [mcp.md](mcp.md). Board schema and failure routing: [board.md](board.md).
+Full CLI and board reference for agents and humans. The short agent guide is the built-in skill (`internal/skill/SKILL.md`), which agents load with `skill_show tagent` or `tagent skill show tagent`; skills are in [skills.md](skills.md). MCP setup is in [mcp.md](mcp.md). Board schema and failure routing: [board.md](board.md).
 
 # tagent: tickets and agents
 
@@ -50,7 +50,7 @@ Roles with a custom tool allowlist must list `mcp__tagent__memory_*` to use it.
 Past conversation turns live in a separate per-repo store (`.tasks/ummem.db`). Agents look them up with
 `tagent memory recall` (`memory_recall`) and store durable facts with `tagent memory capture`
 (`memory_capture`); nothing is captured or injected into dispatch prompts automatically. The agent
-guide for this is in the installed skill; see [ummem.md](ummem.md) for how it works.
+guide for this is in the built-in skill (`skill_show tagent`); see [ummem.md](ummem.md) for how it works.
 The scraper dispatches (`@agent_scrape` on); `board run` runs in the foreground.
 Edit the board from the web Tasks header (Settings, `#/board/config`) or the TUI
 board: `B` shows the default workflow, roles and triggers, `E` opens `$EDITOR`. Saves are

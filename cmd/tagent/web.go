@@ -82,16 +82,16 @@ func claimWeb() (*web.Lock, web.Instance, error) {
 func runBackground() {
 	tmux.SetOption("@agent_web_status", "⊕ off") // replaced below when on
 	if setting("@agent_web") == "on" {
-		go serveBackground(setting("@agent_web_addr"), savedWebToken())
+		go serveBackground(context.Background(), setting("@agent_web_addr"), savedWebToken())
 	}
 	board.Discover(context.Background(), board.Registered, dispatchBoardAction)
 }
 
 // serveBackground runs the web UI unless another tagent holds web.lock; then it
 // shows that server and retries every second.
-func serveBackground(addr, token string) {
+func serveBackground(ctx context.Context, addr, token string) {
 	dir, _ := os.UserHomeDir()
-	for busy := 0; ; {
+	for busy := 0; ctx.Err() == nil; {
 		lock, running, err := web.Claim()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "web:", err)
@@ -105,7 +105,7 @@ func serveBackground(addr, token string) {
 			continue
 		}
 		showWeb(addr, token)
-		if err := lock.Serve(addr, token, dir, dispatchBoardAction); err != nil {
+		if err := lock.ServeContext(ctx, addr, token, dir, dispatchBoardAction); err != nil {
 			// A server that predates web.lock (or a dying one) can still hold the
 			// port for a few seconds after a reload: retry instead of giving up.
 			if errors.Is(err, syscall.EADDRINUSE) && busy < 15 {

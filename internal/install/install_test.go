@@ -102,8 +102,8 @@ func TestClaudeHooksMergeAndUninstall(t *testing.T) {
 	if _, err := os.Stat(cfg + ".tagent.bak"); err != nil {
 		t.Error("original must be backed up")
 	}
-	if _, err := os.Stat(e.path(".claude/skills/tagent/SKILL.md")); err != nil {
-		t.Error("skill must be installed")
+	if _, err := os.Stat(e.path(".claude/skills/tagent/SKILL.md")); !os.IsNotExist(err) {
+		t.Error("install must not write the skill: agents load it from the tagent MCP")
 	}
 
 	if err := e.uninstall(h); err != nil {
@@ -119,23 +119,37 @@ func TestClaudeHooksMergeAndUninstall(t *testing.T) {
 	}
 }
 
-func TestInstructionBlockSetReplaceRemove(t *testing.T) {
+// Install writes no instruction block; uninstall removes one that an earlier install left.
+func TestInstructionBlockLeftByOldInstallIsRemoved(t *testing.T) {
 	e := testEnv(t)
 	path := e.path(".gemini/GEMINI.md")
 	os.MkdirAll(filepath.Dir(path), 0o755)
-	os.WriteFile(path, []byte("# My rules\nbe nice\n"), 0o644)
+	legacy := "# My rules\nbe nice\n\n" + blockBegin + "\nold skill text\n" + blockEnd + "\n"
+	os.WriteFile(path, []byte(legacy), 0o644)
 	h, _ := find("gemini")
 
 	e.install(h)
-	e.install(h)
-	b, _ := os.ReadFile(path)
-	if strings.Count(string(b), blockBegin) != 1 || !strings.HasPrefix(string(b), "# My rules\nbe nice\n\n") || strings.Contains(string(b), "name: tagent") {
-		t.Fatalf("after install:\n%s", b)
+	if b, _ := os.ReadFile(path); string(b) != legacy {
+		t.Fatalf("install must not change the file:\n%s", b)
 	}
 	e.uninstall(h)
-	b, _ = os.ReadFile(path)
+	b, _ := os.ReadFile(path)
 	if strings.Contains(string(b), "tagent") || !strings.Contains(string(b), "be nice") {
 		t.Fatalf("after uninstall:\n%s", b)
+	}
+}
+
+func TestInstallNoLongerWritesSkill(t *testing.T) {
+	e := testEnv(t)
+	for _, name := range []string{"claude", "gemini"} {
+		h, _ := find(name)
+		e.install(h)
+	}
+	if _, err := os.Stat(e.path(".claude/skills/tagent/SKILL.md")); !os.IsNotExist(err) {
+		t.Fatalf("claude skill written: %v", err)
+	}
+	if _, err := os.Stat(e.path(".gemini/GEMINI.md")); !os.IsNotExist(err) {
+		t.Fatalf("instruction file written: %v", err)
 	}
 }
 

@@ -6,8 +6,9 @@
 //   - status integration: hooks merged into its JSON config (claude, codex),
 //     an extension/plugin file (pi, opencode) — exact running/idle/waiting.
 //     Harnesses without one still get status from the screen scraper.
-//   - usage docs for the agent: the tagent skill (claude, codex, pi), or
-//     a marked block in its global instructions file (others).
+//
+// Skills are not installed: agents load them from the tagent MCP tools
+// (internal/skillsrc). Uninstall still removes the files earlier installs wrote.
 //
 // Every write is reversible by uninstall: hook entries are recognized by
 // their hook.sh command, files carry a fixed name, instruction blocks sit
@@ -28,7 +29,6 @@ import (
 
 	"tagent/assets"
 	"tagent/internal/setup"
-	"tagent/internal/skill"
 )
 
 // harness describes one agent CLI and where its integration pieces go.
@@ -216,11 +216,7 @@ func list(home string, out io.Writer) int {
 		case h.file != "":
 			status = "plugin → ~/" + h.file
 		}
-		docs := "skill → ~/" + h.skills
-		if h.skills == "" {
-			docs = "block in ~/" + h.instr
-		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", h.name, found, status, docs)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", h.name, found, status, "skills via tagent MCP (skill_list, skill_show)")
 	}
 	return 0
 }
@@ -250,18 +246,6 @@ func (e env) install(h harness) error {
 				return err
 			}
 		}
-	}
-	if h.skills != "" {
-		if err := e.write(filepath.Join(e.path(h.skills), "tagent", "SKILL.md"), skill.Render(e.bin)); err != nil {
-			return err
-		}
-		e.say("skill", "~/"+h.skills+"/tagent/SKILL.md")
-	}
-	if h.instr != "" {
-		if err := e.editText(e.path(h.instr), func(s string) string { return setBlock(s, skillBody(skill.Render(e.bin))) }); err != nil {
-			return err
-		}
-		e.say("docs", "~/"+h.instr+" (tagent block)")
 	}
 	if h.name == "claude" {
 		if err := e.codeMode(true); err != nil {
@@ -585,16 +569,6 @@ func setBlock(s, body string) string {
 		s += "\n"
 	}
 	return s + block
-}
-
-// skillBody strips the YAML front matter off SKILL.md.
-func skillBody(md string) string {
-	if strings.HasPrefix(md, "---\n") {
-		if i := strings.Index(md[4:], "\n---\n"); i >= 0 {
-			return md[4+i+5:]
-		}
-	}
-	return md
 }
 
 func (e env) editText(path string, fn func(string) string) error {

@@ -580,7 +580,7 @@ func Actions(dir string, cfg tasks.BoardConfig, ev tasks.Event, t tasks.Task) ([
 				tail := a.Prompt
 				a.Prompt = tasks.Brief(t) + tail + "\n"
 				a.CommentCount = len(t.Comments)
-				a.ResumePrompt = func(since int) string { return mentionPrompt(t, since, tail) }
+				a.ResumePrompt = func(since int) string { return WithSkills(mentionPrompt(t, since, tail), true) }
 			}
 			out = append(out, a)
 		}
