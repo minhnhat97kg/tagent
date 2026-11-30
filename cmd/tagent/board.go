@@ -376,8 +376,11 @@ func roleHarness(dir, role string) string {
 			return roles.Harness(r.Agent)
 		}
 	}
-	if p := roles.ProfileFor(role); p.Harness != "" {
-		return roles.Harness(p.Harness)
+	if p := roles.ProfileFor(role); p.Harness != "" || p.Model != "" {
+		warnProfileOnce(role)
+		if p.Harness != "" {
+			return roles.Harness(p.Harness)
+		}
 	}
 	h, _ := tmux.GetOption(tmux.AgentOption)
 	return roles.Harness(h)

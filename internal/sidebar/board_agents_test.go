@@ -12,7 +12,6 @@ import (
 	"tagent/internal/quota"
 	"tagent/internal/routing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -22,6 +21,8 @@ func agentsTestDir(t *testing.T) string {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "xdg"))
 	os.MkdirAll(filepath.Join(dir, ".tasks"), 0755)
 	os.WriteFile(filepath.Join(dir, ".tasks", "board.yaml"), []byte("# keep me\nroles:\n  planner: {agent: pi, model: old}\n  reviewer: {agent: claude}\nstatuses:\n  - {id: todo, next: [plan]}\n  - {id: plan, role: planner, next: [done, blocked]}\n  - {id: blocked}\n  - {id: done}\n"), 0644)
+	os.MkdirAll(filepath.Dir(routing.Path()), 0755)
+	os.WriteFile(routing.Path(), []byte("tiers:\n  balance: [\"claude:sonnet\"]\n  fast: [\"claude:haiku\"]\n"), 0644)
 	return dir
 }
 
@@ -80,21 +81,17 @@ func TestAgentsTierNowSkipsExhaustedCandidate(t *testing.T) {
 	}
 }
 
-func TestAgentsPanelModelEditSavesBoard(t *testing.T) {
+// The model key is gone: m opens no form and saves nothing.
+func TestAgentsPanelNoModelKey(t *testing.T) {
 	dir := agentsTestDir(t)
+	before, _ := os.ReadFile(filepath.Join(dir, ".tasks", "board.yaml"))
 	m, _ := boardPress(defsModel(t, dir), "m")
-	if m.taskForm != "agent-model" || m.taskInput != "old" {
-		t.Fatalf("no model form: %q %q", m.taskForm, m.taskInput)
+	if m.taskForm != "" {
+		t.Fatalf("m opened form %q", m.taskForm)
 	}
-	m.taskInput = "new-model"
-	next, _ := m.handleTaskForm(tea.KeyMsg{Type: tea.KeyEnter})
-	m = next.(Model)
-	b, _ := os.ReadFile(filepath.Join(dir, ".tasks", "board.yaml"))
-	if !strings.Contains(string(b), "# keep me") || !strings.Contains(string(b), "model: new-model") {
-		t.Fatalf("board:\n%s", b)
-	}
-	if !strings.Contains(m.taskNotice, "new panes") {
-		t.Fatalf("no notice: %q", m.taskNotice)
+	after, _ := os.ReadFile(filepath.Join(dir, ".tasks", "board.yaml"))
+	if string(after) != string(before) {
+		t.Fatalf("m changed board:\n%s", after)
 	}
 }
 
@@ -206,28 +203,66 @@ func TestAgentsDetailUsesFullPane(t *testing.T) {
 	}
 }
 
-// p moves a role between the fixed harness and each tier in routing.yaml; a tier role saves no harness, model or effort.
+// p moves a role through the tiers in routing.yaml; a role with no tier starts on the default tier.
 func TestAgentsPanelPickTierSavesBoard(t *testing.T) {
 	dir := agentsTestDir(t)
-	os.MkdirAll(filepath.Dir(routing.Path()), 0755)
-	if err := os.WriteFile(routing.Path(), []byte("tiers:\n  fast: [\"claude:haiku#low\"]\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
 	m, _ := boardPress(defsModel(t, dir), "p")
 	b, _ := os.ReadFile(filepath.Join(dir, ".tasks", "board.yaml"))
 	if !strings.Contains(string(b), "tier: fast") || strings.Contains(string(b), "agent: pi") || strings.Contains(string(b), "model: old") {
 		t.Fatalf("tier pick:\n%s", b)
 	}
-	if !strings.Contains(m.taskNotice, "runs on tier fast") || !strings.Contains(m.taskNotice, "claude:haiku#low") {
+	if !strings.Contains(m.taskNotice, "runs on tier fast") || !strings.Contains(m.taskNotice, "claude:haiku") {
 		t.Fatalf("notice %q", m.taskNotice)
 	}
 	m, _ = boardPress(m, "enter")
-	if detail := strings.Join(m.agentStripLines(120), "\n"); !strings.Contains(detail, "claude:haiku#low") {
+	if detail := strings.Join(m.agentStripLines(120), "\n"); !strings.Contains(detail, "claude:haiku") {
 		t.Fatalf("detail does not name the candidate picked now:\n%s", detail)
 	}
 	m, _ = boardPress(m, "p")
 	b, _ = os.ReadFile(filepath.Join(dir, ".tasks", "board.yaml"))
-	if strings.Contains(string(b), "tier: fast") {
-		t.Fatalf("back to fixed:\n%s", b)
+	if !strings.Contains(string(b), "tier: balance") {
+		t.Fatalf("second p did not move to the next tier:\n%s", b)
+	}
+}
+
+// a new role from the panel takes the default tier, not a harness.
+func TestAgentsPanelNewRoleDefaultTier(t *testing.T) {
+	dir := agentsTestDir(t)
+	m := defsModel(t, dir)
+	m, _ = boardPress(m, "a")
+	if m.taskForm != "agent-new" {
+		t.Fatalf("a opened %q", m.taskForm)
+	}
+	for _, r := range "writer" {
+		m, _ = boardPress(m, string(r))
+	}
+	boardPress(m, "enter")
+	found := false
+	for _, x := range agents.List(dir, "", nil) {
+		if x.Name == "writer" {
+			found = true
+			if x.Tier != "fast" || x.Harness != "" || x.Model != "" {
+				t.Fatalf("new role %+v", x)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("new role not listed")
+	}
+}
+
+// p on a legacy role that carries mcp refuses the tier with the reason and the fix, and board.yaml stays unchanged.
+func TestAgentsPanelPickTierRefusesLegacyContext(t *testing.T) {
+	dir := agentsTestDir(t)
+	path := filepath.Join(dir, ".tasks", "board.yaml")
+	os.WriteFile(path, []byte("roles:\n  reviewer: {agent: claude, mcp: [tagent]}\nstatuses:\n  - {id: todo}\n"), 0644)
+	before, _ := os.ReadFile(path)
+	m, _ := boardPress(defsModel(t, dir), "p")
+	after, _ := os.ReadFile(path)
+	if string(after) != string(before) {
+		t.Fatalf("refused tier pick changed board.yaml:\n%s", after)
+	}
+	if !strings.Contains(m.taskNotice, "remove those from the role first") || !strings.Contains(m.taskNotice, "skills, mcp, tools, allow or deny") {
+		t.Fatalf("notice %q", m.taskNotice)
 	}
 }

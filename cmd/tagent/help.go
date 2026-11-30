@@ -11,7 +11,8 @@ const helpText = `tagent commands
 
 Agents
   list [--json]                Running panes and their status
-  agents [name]                List repo agents or show one definition (roles is an alias)
+  agents [name]                List repo agents or show one definition (roles is an alias; a role named migrate: roles migrate)
+  agents migrate [--dry-run]   Move legacy harness/model roles and profiles.toml onto routing tiers (docs/board.md)
   new --repo-agent NAME        Start a repo agent; --agent and --model choose the harness
   chat [--dir DIR] [--agent claude|pi] [--clear] ticket
                                One assistant pane per ticket, bound to it (see task)
@@ -44,7 +45,7 @@ task move id status [--output k=v]... [comment]  Handoff along configured transi
   task due id YYYY-MM-DD|-      Set or clear a due date
   board init|run|validate|migrate [--dir DIR] [--dry-run]
                                Create config / run triggers / validate / move tickets to default_workflow
-                                     board.yaml roles support agent, model, effort, or tier (docs/routing.md) (edit on the dashboard's Agents card, t for Definitions, or the web Agents page)
+                                     board.yaml roles take a tier (docs/routing.md); legacy agent, model, effort are deprecated (edit on the dashboard's Agents card, t for Definitions, or the web Agents page)
   schedule ls [--json]|run|pause|resume NAME  Scheduled tickets and prompts from .tasks/schedules.yml and ~/.config/tagent/schedules.yml (docs/board.md)
   workplace prune [--dry-run|--yes]  Remove clean, merged ticket worktrees of done or deleted tickets (dry run unless --yes)
   task rm id                   Delete a task

@@ -401,10 +401,27 @@ transaction or WAL. One-lock batches prevent interleaving concurrent mutations.
 
 ### Agents
 
-tagent owns agent metadata. A role's harness, model and effort (or its tier, whose
-candidates in `routing.yaml` set them) live only in `.tasks/board.yaml` (`roles:`); the global default is
-`~/.config/tagent/agents/profiles.toml`, and the board entry wins. A harness
-directory never implies any of it. Instructions are separate: plain markdown
+tagent owns agent metadata. Every role runs on a routing **tier**: `tier:` in
+`.tasks/board.yaml` (`roles:`), whose candidates in `routing.yaml` set the harness, model and effort.
+A role saved with no tier gets the default tier: `fast` if routing has it, else the first tier by name. A legacy role that keeps skills, mcp, tools, allow or deny stays on its harness with no tier, since a tier role cannot take them.
+Saving with no tiers in routing fails. Legacy `agent`, `model` and `effort` keys in `roles:` still
+read, are reported as deprecated, and are ignored once a tier is set. The global
+`~/.config/tagent/agents/profiles.toml` is the same kind of legacy default: read for compatibility,
+never deleted, and the board role wins. A harness directory never implies any of it.
+
+Move legacy roles and profiles to tiers with a dry run first:
+
+```sh
+tagent agents migrate --dry-run   # print the changes, write nothing
+tagent agents migrate             # write tier: to board.yaml roles
+```
+
+`migrate` is a subcommand, so a role named `migrate` is printed with `tagent roles migrate`.
+
+A role maps to the first tier, by name, with a candidate of the same `harness:model`; otherwise it takes the
+default tier and is marked approx. Effort is dropped, since a candidate sets its own. A role with skills, mcp or
+tools is skipped: a tier role cannot take them. A profile with no board role becomes a new role. The command
+never deletes `profiles.toml`; it lists the entries the board now overrides so you can remove them by hand. Instructions are separate: plain markdown
 without frontmatter, in `.tasks/agents/<name>.md` (repo) or
 `~/.config/tagent/agents/<name>.md` (global). Repo files shadow global ones.
 
@@ -415,9 +432,10 @@ harness: every agent shows under claude, pi, codex and opencode. An agent with n
 
 - TUI: on the Agents card, `t` opens the Definitions tab (`t` again goes back to Running). `enter` shows detail, `esc` (or `enter`
   again) closes the detail and returns to the list, `e` edits the
-  instructions in `$EDITOR`, `m` changes the model, `p` cycles the role through the fixed harness and each tier in `routing.yaml`, `a` adds an agent, `x` deletes one (`y` confirms).
-- Web: harness, model, effort (fixed roles) or tier, and instructions (with preview) save together. Global
+  instructions in `$EDITOR`, `p` moves the role to the next tier in `routing.yaml`, `a` adds an agent on the default tier, `x` deletes one (`y` confirms).
+- Web: the tier and instructions (with preview) save together; a legacy role offers **Switch to tier**. Global
   and legacy agents are read-only; **Copy to repo** makes an editable `.tasks/agents` copy.
+- **New agent** in the pane launcher still picks a harness: it starts a pane by hand and does not go through routing.
 
 A role with `long_lived: true` in `roles:` keeps one standing pane for all tickets
 instead of one per ticket. Its pane is keyed `<role>#` with no ticket, so the next
@@ -739,7 +757,8 @@ token acceptance numbers, which need the rollout runs above.
 
 ### Role effort
 
-Optional `roles.<name>.effort` selects native reasoning effort for new launches.
+Legacy: `roles.<name>.effort` on a role with no tier selects native reasoning effort for new launches.
+A tier role takes none; its candidate's `#effort` sets it.
 The level must be in the harness's list (`efforts` in `harnesses.yml`; the built-in
 levels of its kind when absent, see [Effort levels](routing.md#effort-levels)):
 
@@ -748,8 +767,6 @@ levels of its kind when absent, see [Effort levels](routing.md#effort-levels)):
 - Codex: `-c model_reasoning_effort="LEVEL"`, built-in `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`.
 
 Harnesses whose list is empty reject nonempty effort. Omit it to preserve harness defaults.
-A tier role takes no effort of its own: its candidate's `#effort` sets it, and a role
-`effort` on a tier role is ignored (see [routing](routing.md)).
 Codex's installed schema permits model-advertised strings; these known spellings
 are accepted here, but model/version support still applies for all harnesses.
 Levels are not converted (`off` is not Codex `none`). Explicit effort is passed

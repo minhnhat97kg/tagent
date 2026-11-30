@@ -6,10 +6,10 @@ func TestTierRoleParsing(t *testing.T) {
 	ok := []string{
 		"roles: {dev: {tier: fast, effort: medium}}",
 		"roles: {dev: {agent: pi, model: m}}",
+		"roles: {dev: {tier: fast, agent: pi}}", // stale legacy keys: the tier wins, with a warning
+		"roles: {dev: {tier: fast, model: m}}",
 	}
 	bad := []string{
-		"roles: {dev: {tier: fast, agent: pi}}",
-		"roles: {dev: {tier: fast, model: m}}",
 		"roles: {dev: {tier: fast, skills: []}}",
 		"roles: {dev: {tier: fast, effort: bogus}}",
 		"roles: {dev: {effort: high}}",

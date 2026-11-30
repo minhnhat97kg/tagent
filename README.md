@@ -191,7 +191,7 @@ job flow beside its list.
 
 Run `tagent help` to see the commands and the agents defined in the current repo.
 
-The harness list in **New agent**, the Agents page and the routing tiers comes from
+The harness list in **New agent** and the routing tiers comes from
 `~/.config/tagent/harnesses.yml`; without the file it is the built-in list, and a file
 that lists names replaces the built-ins. An entry runs `command` (default: its `name`)
 with its `args` and `env`, and `efforts` (the reasoning levels it accepts; see [docs/routing.md](docs/routing.md#effort-levels)). Shell aliases do not work as `command`; spell them out.
@@ -452,7 +452,7 @@ ticket's worktree.
 
 ### Repo agents and task board
 
-Agent metadata is owned by tagent: `roles:` in `.tasks/board.yaml` names the harness, model and effort (optionally defaulted by `~/.config/tagent/agents/profiles.toml`). Instructions are plain markdown in `.tasks/agents/<name>.md`, or `~/.config/tagent/agents/<name>.md` for global agents; a harness directory implies neither. `tagent agents`, the sidebar below running panes, and the dashboard read every agent regardless of the process harness. To edit them in one place (repo, global and board.yaml roles), use the Agents page on the web (`#/agents`) or the dashboard's Agents card (`t` opens its Definitions tab); see `docs/board.md`. When a role starts a pane its instructions ride in the dispatch prompt on every harness, so pi gets them too. An optional per-agent memory file, `.tasks/memory/<name>.md`, is read on every dispatch and sent in the prompt above the ticket (a missing file adds nothing). It is never listed as a role and tagent never writes it; edit it by hand. Legacy `.claude/agents`, `.codex/agents` and `.opencode/agents` files are still read but never written; only those native files are loaded by their harness itself (Claude/OpenCode `--agent`, Codex `developer_instructions`) and are not repeated in the prompt.
+Agent metadata is owned by tagent: each `roles:` entry in `.tasks/board.yaml` names a routing tier, whose candidates in `~/.config/tagent/routing.yaml` set the harness, model and effort. Legacy harness/model/effort keys still read but are deprecated; `tagent agents migrate --dry-run` shows how to move them to tiers. Instructions are plain markdown in `.tasks/agents/<name>.md`, or `~/.config/tagent/agents/<name>.md` for global agents; a harness directory implies neither. `tagent agents`, the sidebar below running panes, and the dashboard read every agent regardless of the process harness. To edit them in one place (repo, global and board.yaml roles), use the Agents page on the web (`#/agents`) or the dashboard's Agents card (`t` opens its Definitions tab); see `docs/board.md`. When a role starts a pane its instructions ride in the dispatch prompt on every harness, so pi gets them too. An optional per-agent memory file, `.tasks/memory/<name>.md`, is read on every dispatch and sent in the prompt above the ticket (a missing file adds nothing). It is never listed as a role and tagent never writes it; edit it by hand. Legacy `.claude/agents`, `.codex/agents` and `.opencode/agents` files are still read but never written; only those native files are loaded by their harness itself (Claude/OpenCode `--agent`, Codex `developer_instructions`) and are not repeated in the prompt.
 
 Choose how they run in tagent configuration:
 

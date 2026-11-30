@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tagent/internal/checkpoint"
@@ -47,6 +48,17 @@ const (
 	roleOption   = "@agent_role"
 	wtRepoOption = "@agent_wt_repo"
 )
+
+// profileWarnOnce gates the profiles.toml deprecation line to one per process.
+var profileWarnOnce sync.Once
+
+// warnProfileOnce tells the user, once per process, that a role still takes harness or
+// model from profiles.toml. Whichever read comes first prints it.
+func warnProfileOnce(role string) {
+	profileWarnOnce.Do(func() {
+		fmt.Fprintf(os.Stderr, "tagent: profiles.toml %s: harness and model are deprecated; run tagent agents migrate\n", role)
+	})
+}
 
 // spawnAgent starts an agent in a new window of its project session and
 // returns its pane id, plus a warning worth showing (no status yet).
@@ -107,6 +119,9 @@ func spawnAgent(o spawnOpts) (pane, warn string, err error) {
 	}
 	if o.Role != "" {
 		profile := roles.ProfileFor(o.Role)
+		if profile.Harness != "" || profile.Model != "" {
+			warnProfileOnce(o.Role)
+		}
 		if o.Agent == "" {
 			o.Agent = profile.Harness
 		}
