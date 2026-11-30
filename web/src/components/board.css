@@ -31,7 +31,7 @@
 .column-owner { margin-left: auto; display: flex; }
 .board-cards { flex: 1; overflow-y: auto; min-height: 0; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 
-.board-card { display: flex; flex-direction: column; gap: 10px; width: 100%; min-width: 0; overflow: hidden; text-align: left; background: var(--card); border-radius: 12px; padding: 12px 14px; box-shadow: 0 0 0 1px var(--border), 0 1px 2px #1c1b1a0a; cursor: pointer; font: inherit; transition: box-shadow .15s, transform .15s; }
+.board-card { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; width: 100%; min-width: 0; overflow: hidden; text-align: left; background: var(--card); border-radius: 12px; padding: 12px 14px; box-shadow: 0 0 0 1px var(--border), 0 1px 2px #1c1b1a0a; cursor: pointer; font: inherit; transition: box-shadow .15s, transform .15s; }
 .board-card:hover { box-shadow: 0 0 0 1px var(--input), 0 6px 16px -6px #1c1b1a26; transform: translateY(-2px); }
 .board-card.is-blocked { box-shadow: inset 3px 0 0 #ef4444, 0 0 0 1px var(--border); }
 .card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; font-size: 13px; font-weight: 500; letter-spacing: -0.005em; }
