@@ -43,6 +43,12 @@ func TestWebLibraryPostMCPNoSilentOverwrite(t *testing.T) {
 func TestWebLibraryListSkillsLowercaseName(t *testing.T) {
 	s, _ := libraryServer(t)
 	w := request(s, "GET", "/api/library", "", true)
+	// The web client only parses a JSON body when the content type says so; plain text left the page blank.
+	for _, p := range []string{"/api/library", "/api/library/import"} {
+		if ct := request(s, "GET", p, "", true).Header().Get("Content-Type"); !strings.Contains(ct, "json") {
+			t.Fatalf("%s content type %q, want json", p, ct)
+		}
+	}
 	var raw struct {
 		Skills []map[string]any `json:"skills"`
 	}

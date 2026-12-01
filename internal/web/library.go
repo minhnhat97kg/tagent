@@ -55,7 +55,7 @@ func (s *server) libraryAPI(w http.ResponseWriter, r *http.Request) {
 		for k, v := range lib.Invalid {
 			out.Invalid[k] = v.Error()
 		}
-		json.NewEncoder(w).Encode(out)
+		writeJSON(w, out)
 		return
 	}
 	kind, name := r.PathValue("kind"), r.PathValue("name")
@@ -176,7 +176,7 @@ func (s *server) libraryDefaultsAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]any{"results": results})
+	writeJSON(w, map[string]any{"results": results})
 }
 
 // libraryImportAPI lists what can be imported from this machine (GET) and imports
@@ -206,7 +206,7 @@ func (s *server) libraryImportAPI(w http.ResponseWriter, r *http.Request) {
 		if cands == nil {
 			cands = []library.Candidate{}
 		}
-		json.NewEncoder(w).Encode(map[string]any{"candidates": cands, "warnings": warnings})
+		writeJSON(w, map[string]any{"candidates": cands, "warnings": warnings})
 		return
 	}
 	var body struct {
@@ -222,5 +222,5 @@ func (s *server) libraryImportAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]any{"results": results})
+	writeJSON(w, map[string]any{"results": results})
 }
