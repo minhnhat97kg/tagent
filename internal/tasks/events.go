@@ -258,6 +258,7 @@ func Comment(scope, id, author, body string, attach []string, opts ...MutationOp
 	}
 	var notice *statusNotice
 	var routingNotice error
+	var captured []memoryItem
 	err := withLock(scope, func() error {
 		t, err := Get(scope, id)
 		if err != nil {
@@ -321,12 +322,14 @@ func Comment(scope, id, author, body string, attach []string, opts ...MutationOp
 			return err
 		}
 		committed = true
+		captured = append(captured, traceOf(t, c.ID, author, body))
 		return appendEvents(scope, id, actor(opts), ev)
 	})
 	if err != nil {
 		return err
 	}
 	notice.send()
+	captureItems(scope, captured)
 	return routingNotice
 }
 func SetDue(scope, id, due string, opts ...MutationOptions) error {

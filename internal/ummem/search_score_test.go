@@ -93,3 +93,22 @@ func TestSearchSubstringStillFound(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchExcludeSession(t *testing.T) {
+	s := openStore(t, Options{})
+	ctx := context.Background()
+	own := capture(t, s, "p", "ticket-1", "a", "frobnicator reconfigure steps", 1)
+	other := capture(t, s, "p", "ticket-2", "b", "frobnicator cache flush", 2)
+
+	hits, err := s.Search(ctx, Query{Text: "frobnicator", ExcludeSession: "ticket-1"})
+	if err != nil || len(hits) != 1 || !hitsCite(hits, other) || hitsCite(hits, own) {
+		t.Fatalf("exclude ticket-1: hits=%+v err=%v", hits, err)
+	}
+	hits, _ = s.Search(ctx, Query{Text: "frobnicator", ExcludeSession: "ticket-1", Limit: 1})
+	if len(hits) != 1 || !hitsCite(hits, other) {
+		t.Fatalf("exclusion must apply before the cut: %+v", hits)
+	}
+	if hits, _ := s.Search(ctx, Query{Text: "frobnicator"}); len(hits) != 2 {
+		t.Fatalf("no exclusion: %d hits, want 2", len(hits))
+	}
+}

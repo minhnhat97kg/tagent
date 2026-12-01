@@ -41,6 +41,7 @@ func move(scope, id, to, body string, seq int64, safety bool, opts ...MutationOp
 	var notice *statusNotice
 	var note string
 	var refused *TaskComment
+	var captured []memoryItem
 	err := withLock(scope, func() error {
 		t, err := Get(scope, id)
 		if err != nil {
@@ -111,6 +112,7 @@ func move(scope, id, to, body string, seq int64, safety bool, opts ...MutationOp
 					return err
 				}
 			}
+			captured = append(captured, traceOf(t, c.ID, who, body))
 			if err := compactBody(scope, id, &c); err != nil {
 				return err
 			}
@@ -142,6 +144,7 @@ func move(scope, id, to, body string, seq int64, safety bool, opts ...MutationOp
 			t.CompletedAt = time.Time{}
 			if to == "done" {
 				t.CompletedAt = time.Now()
+				captured = append(captured, traceOf(t, "done", who, note))
 			}
 		}
 		if len(events) == 0 && (len(opts) == 0 || opts[0].Outputs == nil) {
@@ -165,6 +168,7 @@ func move(scope, id, to, body string, seq int64, safety bool, opts ...MutationOp
 	if err != nil {
 		return err
 	}
+	captureItems(scope, captured)
 	notice.send()
 	if notice != nil && notice.to == "closed" {
 		killPanes(ticketPanes(scope, id))

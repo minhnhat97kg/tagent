@@ -91,6 +91,8 @@ type BoardConfig struct {
 	Remote workplace.Remote `yaml:"remote,omitempty"`
 	// Docker is the image of workplace: docker tickets' containers.
 	Docker workplace.Docker `yaml:"docker,omitempty"`
+	// Memory turns on budgeted recall of other tickets in fresh dispatch prompts (docs/ummem.md).
+	Memory MemoryConfig `yaml:"memory,omitempty"`
 
 	Legacy              bool     `yaml:"-"` // statuses were converted to the implicit workflow "board"
 	Warnings            []string `yaml:"-"`
@@ -406,6 +408,9 @@ func ParseBoardConfigFor(dir string, b []byte) (BoardConfig, error) {
 				return c, configErr(line, "%w", err)
 			}
 		}
+	}
+	if c.Memory.MaxChars < 0 || c.Memory.MaxHits < 0 {
+		return c, configErr(lines.top["memory"], "memory: max_chars and max_hits must be 0 or more")
 	}
 	if err := c.validateDefaultWorkflow(dir); err != nil {
 		return c, err
