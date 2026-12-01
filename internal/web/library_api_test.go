@@ -39,6 +39,23 @@ func TestWebLibraryPostMCPNoSilentOverwrite(t *testing.T) {
 	}
 }
 
+// The Settings page reads item.name; a skill encoded as "Name" rendered as a blank row.
+func TestWebLibraryListSkillsLowercaseName(t *testing.T) {
+	s, _ := libraryServer(t)
+	w := request(s, "GET", "/api/library", "", true)
+	var raw struct {
+		Skills []map[string]any `json:"skills"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &raw) != nil || len(raw.Skills) == 0 {
+		t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	for _, sk := range raw.Skills {
+		if name, _ := sk["name"].(string); name == "" {
+			t.Fatalf("skill has no lowercase name key: %v", sk)
+		}
+	}
+}
+
 func TestWebLibraryPostSkillStub(t *testing.T) {
 	s, dir := libraryServer(t)
 	if code := request(s, "POST", "/api/library", `{"type":"skill","skill":"mine"}`, true).Code; code != http.StatusNoContent {

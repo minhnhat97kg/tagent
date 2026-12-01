@@ -21,7 +21,7 @@ var envRef = regexp.MustCompile(`^\$\{[A-Za-z_][A-Za-z0-9_]*\}$`)
 
 // Skill is a skill directory and its declared name.
 type Skill struct {
-	Name   string `yaml:"name"`
+	Name   string `yaml:"name" json:"name"`
 	Path   string `json:"path"`
 	Source string `json:"source"`
 }
