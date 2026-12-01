@@ -7,6 +7,7 @@ package usage
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -84,11 +85,18 @@ func ForSession(sessionID string) (Tokens, bool) {
 	if sessionID == "" {
 		return Tokens{}, false
 	}
-	matches, _ := filepath.Glob(filepath.Join(Root(), "*", sessionID+".jsonl"))
-	if len(matches) == 0 {
+	var path string
+	if matches, _ := filepath.Glob(filepath.Join(Root(), "*", sessionID+".jsonl")); len(matches) > 0 {
+		path = matches[0]
+	} else {
+		// A harnesses.yml entry may point claude at another CLAUDE_CONFIG_DIR.
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		path = transcript.Find(ctx, "claude", sessionID)
+	}
+	if path == "" {
 		return Tokens{}, false
 	}
-	path := matches[0]
 	st, err := os.Stat(path)
 	if err != nil {
 		return Tokens{}, false
