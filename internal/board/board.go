@@ -514,8 +514,28 @@ func Actions(dir string, cfg tasks.BoardConfig, ev tasks.Event, t tasks.Task) ([
 				next = cfg.Columns
 			}
 			a.Prompt = statusPrompt(t, s, ev, next, -1)
+			if memo := tasks.MemoryPrompt(tasks.Scope(dir), t, cfg.Memory); memo != "" {
+				a.Prompt += "\n" + memo
+			}
 			a.CommentCount = len(t.Comments)
-			a.ResumePrompt = func(since int) string { return statusPrompt(t, s, ev, next, since) }
+			scope := tasks.Scope(dir)
+			a.ResumePrompt = func(since int) string {
+				full := statusPrompt(t, s, ev, next, since)
+				unseen := len(t.Comments) - since
+				if !cfg.Memory.Inject || since < 0 || unseen <= tasks.MemoryLongHistory {
+					return full
+				}
+				memo := tasks.MemoryPrompt(scope, t, cfg.Memory)
+				if memo == "" {
+					return full
+				}
+				// Long history: the newest unseen comment, the cited-ticket recall, and a pointer to the rest.
+				recent := t
+				recent.Comments = t.Comments[len(t.Comments)-1:]
+				return statusPrompt(recent, s, ev, next, 0) +
+					fmt.Sprintf("%d earlier comments omitted; run `tagent task show %s --all` to read them.\n", unseen-1, t.ID) +
+					memo
+			}
 			if isCIFailure(comment) {
 				// A CI bounce goes back to the pane that wrote the code, with the full log.
 				a.FreshAfter = 0

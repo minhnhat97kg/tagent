@@ -129,6 +129,9 @@ type Query struct {
 	Since     time.Time // keep units that end at or after Since
 	Until     time.Time // keep units that start at or before Until
 	Limit     int       // default 10
+	// ExcludeSession drops units that cite any trace of this session ("" keeps all).
+	// It is applied in the candidate query, before the top-N cut.
+	ExcludeSession string
 
 	// MinScore drops hits whose score is below this absolute value (0 disables).
 	// Scores are bm25 with the sign flipped, so higher is better. Unlike
@@ -182,7 +185,7 @@ func (s *Store) Search(ctx context.Context, q Query) ([]Hit, error) {
 	}
 	terms := contentWords(words)
 	match := ftsMatch(terms, " OR ")
-	b := timeBounds{since: nanosOrZero(q.Since), until: nanosOrZero(q.Until), project: q.ProjectID}
+	b := timeBounds{since: nanosOrZero(q.Since), until: nanosOrZero(q.Until), project: q.ProjectID, exclude: q.ExcludeSession}
 	best := map[int64]float64{} // unit id -> bm25 rank (lower is better)
 	// AND over the terms is cheap: it intersects posting lists. The OR pass,
 	// which scores every unit that has any term, is skipped when AND alone
@@ -315,8 +318,11 @@ func (s *Store) rank(ctx context.Context, best map[int64]float64, tbl, match str
 		  AND (? = '' OR u.project_id = ?)
 		  AND (? = 0 OR u.t_end >= ?)
 		  AND (? = 0 OR u.t_start <= ?)
+		  AND (? = '' OR NOT EXISTS (SELECT 1 FROM context_unit_traces ct
+		       JOIN traces t ON t.id = ct.trace_id
+		       WHERE ct.unit_id = u.id AND t.session_id = ?))
 		ORDER BY `+tbl+`.rank LIMIT ?`,
-		match, b.project, b.project, b.since, b.since, b.until, b.until, candidatesPerIndex)
+		match, b.project, b.project, b.since, b.since, b.until, b.until, b.exclude, b.exclude, candidatesPerIndex)
 	if err != nil {
 		return 0, err
 	}
@@ -340,6 +346,7 @@ func (s *Store) rank(ctx context.Context, best map[int64]float64, tbl, match str
 type timeBounds struct {
 	project      string
 	since, until int64
+	exclude      string // session whose units are dropped
 }
 
 func nanosOrZero(t time.Time) int64 {

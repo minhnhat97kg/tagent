@@ -29,6 +29,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	_ "modernc.org/sqlite" // pure-Go driver; FTS5 is compiled in
 )
@@ -49,6 +50,8 @@ type Options struct {
 	// WindowTurns is the number of consecutive turns per window unit.
 	// Values below 2 use the default of 3.
 	WindowTurns int
+	// BusyTimeout is how long a write waits for the SQLite lock. Zero uses 5 s.
+	BusyTimeout time.Duration
 }
 
 const defaultWindowTurns = 3
