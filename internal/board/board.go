@@ -143,17 +143,21 @@ func RunWith(ctx context.Context, dir string, fire Fire, live LivePanes) error {
 	type failure struct {
 		action Action
 		err    error
+		at     string // ticket status when the dispatch fired
 	}
 	failures := make(chan failure, 64)
 	audit := func(a Action, outcome string) error {
-		target := a.Agent
-		if a.Run != "" {
-			target = "CI run"
-		}
-		return tasks.DispatchAudit(scope, a.Event.Task, fmt.Sprintf("%s: %s (%s; seq %d trigger %d)", target, outcome, a.Event.Kind, a.Event.Seq, a.Trigger))
+		return tasks.DispatchAudit(scope, a.Event.Task, fmt.Sprintf("%s: %s (%s; seq %d trigger %d)", actionTarget(a), outcome, a.Event.Kind, a.Event.Seq, a.Trigger))
 	}
 	// fireAction reserves the hourly rate, saves, and fires one dispatch.
 	fireAction := func(a Action, ev tasks.Event, task tasks.Task, cfg tasks.BoardConfig) error {
+		if a.Run == "" && a.Agent != "" {
+			if capped, err := tokenCapBlock(scope, cfg, ev.Task, a.Agent, task.Status); err != nil {
+				return err
+			} else if capped {
+				return audit(a, "suppressed: token cap reached")
+			}
+		}
 		now := time.Now().UTC()
 		recent := s.Fires[ev.Task][:0]
 		for _, t := range s.Fires[ev.Task] {
@@ -175,9 +179,15 @@ func RunWith(ctx context.Context, dir string, fire Fire, live LivePanes) error {
 		if err := audit(a, "reserved; outcome uncertain"); err != nil {
 			return err
 		}
+		// status is the ticket's status when this dispatch fires: a breaker block only
+		// applies if the ticket is still in it, so it never overrides a move made meanwhile.
+		status, err := currentStatus(scope, ev.Task)
+		if err != nil {
+			return err
+		}
 		a.OnError = func(e error) {
 			select {
-			case failures <- failure{a, e}:
+			case failures <- failure{a, e, status}:
 			case <-ctx.Done():
 			}
 		}
@@ -186,12 +196,11 @@ func RunWith(ctx context.Context, dir string, fire Fire, live LivePanes) error {
 			if err := audit(a, "failure: "+e.Error()); err != nil {
 				return err
 			}
-		} else {
-			target := a.Agent
-			if a.Run != "" {
-				target = "CI run"
+			if err := tripErrorStorm(scope, ev.Task, actionTarget(a), status); err != nil {
+				return err
 			}
-			if e := tasks.DispatchAudit(scope, task.ID, fmt.Sprintf("▶ triggered %s: accepted, not completed (%s; seq %d trigger %d)", target, ev.Kind, ev.Seq, a.Trigger)); e != nil {
+		} else {
+			if e := tasks.DispatchAudit(scope, task.ID, fmt.Sprintf("▶ triggered %s: accepted, not completed (%s; seq %d trigger %d)", actionTarget(a), ev.Kind, ev.Seq, a.Trigger)); e != nil {
 				return e
 			}
 			// An agent working a ticket that still sits in todo moves it to doing here,
@@ -258,6 +267,9 @@ func RunWith(ctx context.Context, dir string, fire Fire, live LivePanes) error {
 		case e := <-failures:
 			s.LastError = e.err.Error()
 			if err = audit(e.action, "async failure: "+e.err.Error()); err != nil {
+				return err
+			}
+			if err = tripErrorStorm(scope, e.action.Event.Task, actionTarget(e.action), e.at); err != nil {
 				return err
 			}
 			if err = save(); err != nil {

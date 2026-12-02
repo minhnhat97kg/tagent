@@ -409,6 +409,29 @@ A task retry is not a rejection and never blocks: it re-dispatches the current s
 cap moves the ticket to blocked with a system reason such as
 `review rejected 4/3; last findings: ...`. Safety blocking bypasses next and the fire cap.
 
+### Error-storm breaker
+
+When a role fails to dispatch on a ticket three times in a row, the board blocks the
+ticket with a system reason such as `dev: 3 consecutive dispatch failures; last: ...`.
+A failure is a dispatch the harness refused, or one that reports an async failure
+after it was accepted. Counts are per role and per ticket: another role's failures
+do not add to it, and its accepted dispatches do not reset it. An accepted dispatch
+of the same role ends the run, so an occasional failure never blocks. The block
+applies only while the ticket is still in the status the failing dispatch fired in;
+a move made meanwhile is kept. The limit is fixed at 3 and is not configurable yet.
+
+### Token cap
+
+`max_tokens_per_role` (default 0, off) caps the tokens one role may use on one ticket,
+summed over that role's recorded runs on it (the same counts as the ticket's usage).
+A role can set its own `max_tokens`. When a dispatch would start a role already at its
+cap, the board skips it, audits `suppressed: token cap reached`, and blocks the ticket
+with a system reason such as `dev: token cap reached 2100000/2000000 on this ticket`.
+Like the error-storm breaker, it leaves a ticket that has moved on alone.
+Set `max_tokens_per_role` to a positive number to turn the cap on. Runs without usage data
+from the harness count as zero tokens, so they are never capped. Existing boards are
+unchanged after upgrading.
+
 ## Delivery and migration
 
 At-most-once, not guaranteed delivery: LastSeq and per-task hourly fire reservations

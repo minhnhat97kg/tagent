@@ -48,11 +48,13 @@ type Trigger struct {
 type Role struct {
 	FreshAfter *int `yaml:"fresh_after,omitempty"`
 	// MaxInstances caps the role's non-idle panes on this board; 0 means no limit.
-	MaxInstances int    `yaml:"max_instances,omitempty"`
-	Effort       string `yaml:"effort,omitempty"`
-	Agent        string `yaml:"agent,omitempty"`
-	Model        string `yaml:"model"`
-	Tier         string `yaml:"tier,omitempty"` // harness and model come from routing.yaml at dispatch
+	MaxInstances int `yaml:"max_instances,omitempty"`
+	// MaxTokens overrides the board's max_tokens_per_role for this role; 0 uses the board value.
+	MaxTokens int64  `yaml:"max_tokens,omitempty"`
+	Effort    string `yaml:"effort,omitempty"`
+	Agent     string `yaml:"agent,omitempty"`
+	Model     string `yaml:"model"`
+	Tier      string `yaml:"tier,omitempty"` // harness and model come from routing.yaml at dispatch
 	// LongLived keeps one standing pane for the role across tickets (no ticket in its key), never refreshed by default.
 	LongLived   bool `yaml:"long_lived,omitempty"`
 	RoleContext `yaml:",inline"`
@@ -85,6 +87,8 @@ type BoardConfig struct {
 	LaneStatuses    map[string][]string `yaml:"lanes,omitempty"`
 	Triggers        []Trigger           `yaml:"triggers"`
 	MaxFiresPerHour int                 `yaml:"max_fires_per_hour"`
+	// MaxTokensPerRole blocks a ticket once one role has used this many tokens on it.
+	MaxTokensPerRole int64 `yaml:"max_tokens_per_role"`
 	// Pricing adds or overrides a model's API list price (USD per MTok) for the usage cost estimate.
 	Pricing map[string]ModelPrice `yaml:"pricing,omitempty"`
 	// Remote is the host and dir of workplace: remote tickets.
@@ -385,6 +389,14 @@ func ParseBoardConfigFor(dir string, b []byte) (BoardConfig, error) {
 	}
 	if c.MaxFiresPerHour < 0 {
 		return c, configErr(lines.top["max_fires_per_hour"], "max_fires_per_hour must be 0 or more (0 = no limit)")
+	}
+	if c.MaxTokensPerRole < 0 {
+		return c, configErr(lines.top["max_tokens_per_role"], "max_tokens_per_role must be 0 or more")
+	}
+	for name, r := range c.Roles {
+		if r.MaxTokens < 0 {
+			return c, configErr(lines.roles[name], "role %s: max_tokens must be 0 or more", name)
+		}
 	}
 	if c.Remote != (workplace.Remote{}) {
 		if err := c.Remote.Validate(); err != nil {
