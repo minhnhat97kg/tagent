@@ -242,7 +242,7 @@ harnesses:
 | `tagent stats [ls\|clear]` | Show or delete local Claude, Codex, OpenCode and Pi usage history |
 | `tagent save` · `restore [--dry-run]` | Save / bring back your agents after a restart (Claude resumes its session); auto-saved every 30s |
 | `tagent tokens` | Tokens used per Claude agent + total |
-| `tagent config [list\|get\|set\|reset\|path\|board]` | Central configuration; no arguments = settings screen (General, Board, Skills and MCP tabs); `board` = Board tab (board.yaml). Skills/MCP tabs list library entries; `e` edits and `a` approves an MCP server. Use Board to select names per role in board.yaml. |
+| `tagent config [list\|get\|set\|reset\|path\|board]` | Central configuration; no arguments = settings screen (General, Board, Skills and MCP tabs); `board` = Board tab: edit `max_fires_per_hour`, `default_workflow` and each role's `tier`, `max_instances` and `fresh_after` in place (`enter`); `e` opens the whole board.yaml. Skills/MCP tabs list library entries; `e` edits and `a` approves an MCP server. See docs/board.md#config-in-one-place. |
 | `tagent library scan\|import\|init` | Skills and MCP servers already on this machine, copied into `.tasks/library` (`import skill:NAME mcp:NAME`, `--all`, `--replace`); `init` adds the suggested `tagent` skill and `playwright` server. MCP servers stay unapproved until you approve them. (docs/board.md) |
 | `tagent list [--json]` | pane · name · agent · status · window · cwd |
 | `tagent name [<pane>] <name>` | Rename an agent (also `R` in the sidebar and in `tagent watch`, and the web agent menu). Every agent pane without a name gets a short unique nickname such as `mochi`; a name works instead of a pane id, and `""` goes back to a nickname |

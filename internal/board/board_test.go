@@ -246,3 +246,26 @@ func TestFreshBoardSkipsHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// max_fires_per_hour: 0 means no limit: every trigger fires.
+func TestMaxFiresZeroUnlimited(t *testing.T) {
+	dir, scope := setup(t, "max_fires_per_hour: 0\ntriggers: [{on: create, agent: planner}]")
+	for i := 0; i < 3; i++ {
+		tasks.Add(scope, "request", nil)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	calls := 0
+	if err := Run(ctx, dir, func(Action) error {
+		calls++
+		if calls == 3 {
+			cancel()
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 3 {
+		t.Fatalf("fires = %d, want 3", calls)
+	}
+}

@@ -162,7 +162,7 @@ func RunWith(ctx context.Context, dir string, fire Fire, live LivePanes) error {
 			}
 		}
 		s.Fires[ev.Task] = recent
-		allowed := len(recent) < cfg.MaxFiresPerHour
+		allowed := cfg.MaxFiresPerHour == 0 || len(recent) < cfg.MaxFiresPerHour // 0 = no limit
 		if allowed {
 			s.Fires[ev.Task] = append(recent, now)
 		}

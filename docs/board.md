@@ -86,6 +86,32 @@ invalid or unreadable configuration prints `board:` errors to stderr and exits 1
 Bad flags or extra arguments exit 2. This checks parser acceptance, not agent
 availability or executable/trigger success.
 
+### Config in one place
+
+`tagent config`, then the **Board** tab, edits the board limits and the role
+values in place: `j`/`k` move, `enter` edits the value, `enter` saves it. A
+rejected value changes nothing; the line shows the error and its line number.
+Saves keep comments and key order. A missing `board.yaml` starts empty on the
+first change. `e` still opens the whole file in `$EDITOR`.
+
+| Key | File | Default | Board tab | Notes |
+|---|---|---|---|---|
+| `max_fires_per_hour` | `.tasks/board.yaml` | 20 | yes | fires per task per hour; `0` = no limit |
+| `default_workflow` | `.tasks/board.yaml` | none | yes | empty clears it |
+| `roles.<name>.tier` | `.tasks/board.yaml` | none | yes | harness and model come from `routing.yaml` |
+| `roles.<name>.max_instances` | `.tasks/board.yaml` | 0 | yes | panes the role may run at once; `0` = no limit |
+| `roles.<name>.fresh_after` | `.tasks/board.yaml` | none | yes | tickets before a fresh pane |
+| `triggers`, `statuses`, `pricing`, `remote`, `docker`, `memory` | `.tasks/board.yaml` | see above | `e` | raw YAML |
+| `max_loops` (per workflow status) | `.tasks/workflows/*.yml` | off | no | `0` = off; a review loop stops after this many rejections |
+| `harnesses`, `routing` | `~/.config/tagent/harnesses.yml`, `routing.yaml` | built in | no | edit the file |
+| TUI and tmux settings | `config.conf` | per setting | General tab | |
+| Usage and quota | none | | read-only | no config key |
+
+Not built yet: no per-role token or spend cap, and no error-storm breaker.
+`max_tokens_per_role` and the per-role `max_tokens` in
+`docs/plans/munder-difflin-research.md` are proposals only; the file does not
+accept them.
+
 ### Usage cost (`pricing:`)
 
 `task show ID --all`, `task ls --usage`, the TUI detail and the web drawer price
@@ -194,7 +220,7 @@ the fixed lanes, no roles, no triggers and no default workflow: set
 `default_workflow` (and a workflow) before moving tickets out of todo.
 
 `default_workflow` must name a local or global workflow with at least one job;
-an unknown name is an error at its line. The fire cap must be positive. A
+an unknown name is an error at its line. The fire cap must be 0 or more (0 = no limit). A
 configured role requires an agent, or a `tier` (see [routing](routing.md)); a
 trigger requires an agent and valid template variables (see below).
 

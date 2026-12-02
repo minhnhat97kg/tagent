@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -45,6 +46,9 @@ type uiModel struct {
 	tab           int
 	board         boardDraft
 	libraryIndex  int
+	bcur          int             // selected Board tab value
+	bedit         bool            // a Board tab value is being typed
+	binput        textinput.Model // the typed value
 }
 
 func (m uiModel) Init() tea.Cmd { return nil }
@@ -55,7 +59,7 @@ func (m uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.ed.Resize(msg.Width)
 	case tea.KeyMsg:
-		if !m.ed.Editing() && msg.String() == "tab" {
+		if !m.ed.Editing() && !m.bedit && msg.String() == "tab" {
 			m.tab = (m.tab + 1) % tabCount
 			return m, nil
 		}
@@ -82,7 +86,16 @@ func (m uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.tab == tabBoard {
+			if m.bedit {
+				return m.boardKey(msg)
+			}
 			switch msg.String() {
+			case "j", "down":
+				m.bcur = min(m.bcur+1, len(m.boardRows())-1)
+			case "k", "up":
+				m.bcur = max(m.bcur-1, 0)
+			case "enter":
+				return m.boardEdit()
 			case "e":
 				return m.editBoard()
 			case "q", "esc", "ctrl+c":
@@ -123,10 +136,14 @@ func (m uiModel) View() string {
 	}
 	lines := []string{title + "  " + strings.Join(tabs, " ") + dim.Render("  "+ConfigFile()), ""}
 
-	body, selLine := m.boardBody(dim, accent), 0
-	if m.tab == tabGeneral {
+	var body []string
+	selLine := 0
+	switch m.tab {
+	case tabGeneral:
 		body, selLine = m.ed.Body(m.theme, 32, true)
-	} else if m.tab == tabSkills || m.tab == tabMCP {
+	case tabBoard:
+		body, selLine = m.boardBody(dim, accent)
+	case tabSkills, tabMCP:
 		body = m.libraryBody(dim, accent)
 	}
 	footerH := 4
@@ -145,7 +162,11 @@ func (m uiModel) View() string {
 	}
 
 	help := ""
-	if m.tab == tabGeneral {
+	if m.tab == tabBoard {
+		if f, ok := m.boardRow(); ok {
+			help = f.Path[len(f.Path)-1] + " — " + boardHelp[f.Path[len(f.Path)-1]]
+		}
+	} else if m.tab == tabGeneral {
 		s := m.ed.Selected()
 		help = s.Key
 		if s.Help != "" {
@@ -172,10 +193,10 @@ func (m uiModel) View() string {
 	}
 	keys := "tab switch tab · j/k move · enter/space toggle · ←/→ choose · e edit · r reset · a add workspace · x remove workspace · q close"
 	switch {
-	case m.ed.Editing():
+	case m.ed.Editing() || m.bedit:
 		keys = "enter save · esc cancel"
 	case m.tab == tabBoard:
-		keys = "tab switch tab · e edit board.yaml in $EDITOR · q close"
+		keys = "tab switch tab · j/k move · enter edit value · e edit board.yaml in $EDITOR · q close"
 	case m.tab == tabSkills:
 		keys = "tab switch · j/k select · e edit selected library skill · q close"
 	case m.tab == tabMCP:
@@ -185,16 +206,40 @@ func (m uiModel) View() string {
 	return strings.Join(lines, "\n")
 }
 
-// boardBody is the Board tab: where board.yaml is and what `e` does with it.
-func (m uiModel) boardBody(dim, accent lipgloss.Style) []string {
+// boardBody is the Board tab: the editable values, then what `e` does with
+// the rest of board.yaml. It returns the selected line for scrolling.
+func (m uiModel) boardBody(dim, accent lipgloss.Style) ([]string, int) {
 	dir := tasks.MainRoot(workDir())
+	fs, err := boardFields(dir)
 	lines := []string{accent.Render("board.yaml"), "  " + tasks.BoardConfigPath(dir), ""}
-	lines = append(lines, dim.Render("Roles, triggers and default_workflow. `e` opens the file in $EDITOR."),
-		dim.Render("It is saved only when it parses; a rejected edit stays as a draft for the next `e`."))
+	if err != nil {
+		lines = append(lines, lipgloss.NewStyle().Foreground(m.theme.StatusError).Render(err.Error()), "")
+	}
+	cur, sel, group := min(m.bcur, len(fs)-1), 0, ""
+	for i, f := range fs {
+		if f.Group != group {
+			group = f.Group
+			if i > 0 {
+				lines = append(lines, "")
+			}
+			lines = append(lines, accent.Render(group))
+		}
+		bar, val := "  ", Display(f.Value)
+		if i == cur {
+			bar, sel = accent.Render("▌ "), len(lines)
+			if m.bedit {
+				val = m.binput.View()
+			}
+		}
+		key := f.Path[len(f.Path)-1]
+		lines = append(lines, bar+fmt.Sprintf("%-16s", key)+val+dim.Render("  default "+f.Default))
+	}
+	lines = append(lines, "", dim.Render("triggers, statuses, pricing, remote, docker and memory: e opens board.yaml in $EDITOR."),
+		dim.Render("A rejected draft is kept for the next e."))
 	if _, err := os.Stat(draftPath(dir)); err == nil {
 		lines = append(lines, "", dim.Render("a rejected draft is waiting: "+draftPath(dir)))
 	}
-	return lines
+	return lines, sel
 }
 
 // ReloadKeys re-runs the plugin so key bindings pick up new keys, after

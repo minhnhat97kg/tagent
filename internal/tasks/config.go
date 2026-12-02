@@ -303,13 +303,17 @@ func MainRoot(dir string) string {
 	mainRoots.Store(dir, root)
 	return root
 }
+
+// DefaultMaxFiresPerHour applies when board.yaml leaves max_fires_per_hour out.
+const DefaultMaxFiresPerHour = 20
+
 func BoardConfigPath(dir string) string              { return filepath.Join(MainRoot(dir), ".tasks", "board.yaml") }
 func ParseBoardConfig(b []byte) (BoardConfig, error) { return ParseBoardConfigFor("", b) }
 
 // ParseBoardConfigFor also resolves default_workflow when dir is known.
 func ParseBoardConfigFor(dir string, b []byte) (BoardConfig, error) {
 	lines := boardConfigLines(b)
-	c := BoardConfig{MaxFiresPerHour: 20, defaultWorkflowLine: lines.top["default_workflow"]}
+	c := BoardConfig{MaxFiresPerHour: DefaultMaxFiresPerHour, defaultWorkflowLine: lines.top["default_workflow"]}
 	d := yaml.NewDecoder(bytes.NewReader(b))
 	d.KnownFields(true)
 	if err := d.Decode(&c); err != nil && err != io.EOF {
@@ -379,8 +383,8 @@ func ParseBoardConfigFor(dir string, b []byte) (BoardConfig, error) {
 			return c, err
 		}
 	}
-	if c.MaxFiresPerHour < 1 {
-		return c, configErr(lines.top["max_fires_per_hour"], "max_fires_per_hour must be positive")
+	if c.MaxFiresPerHour < 0 {
+		return c, configErr(lines.top["max_fires_per_hour"], "max_fires_per_hour must be 0 or more (0 = no limit)")
 	}
 	if c.Remote != (workplace.Remote{}) {
 		if err := c.Remote.Validate(); err != nil {
@@ -601,7 +605,8 @@ func SetYAMLField(m *yaml.Node, key, value string) {
 				}
 			}
 		} else {
-			m.Content[i+1] = &yaml.Node{Kind: yaml.ScalarNode, Value: value}
+			old := m.Content[i+1]
+			m.Content[i+1] = &yaml.Node{Kind: yaml.ScalarNode, Value: value, HeadComment: old.HeadComment, LineComment: old.LineComment, FootComment: old.FootComment}
 		}
 		return
 	}
@@ -620,56 +625,15 @@ func YAMLValue(m *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// SetRoleMaxInstances changes only roles.<role>.max_instances in .tasks/board.yaml,
-// keeping comments and key order. n == 0 removes the key (no limit).
-func SetRoleMaxInstances(dir, role string, n int) error {
-	path := BoardConfigPath(dir)
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(b, &doc); err != nil {
-		return err
-	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return fmt.Errorf("board.yaml is not a mapping")
-	}
-	roles := YAMLValue(doc.Content[0], "roles")
-	if roles == nil || roles.Kind != yaml.MappingNode || YAMLValue(roles, role) == nil {
-		return fmt.Errorf("unknown role %q", role)
-	}
-	entry := YAMLValue(roles, role)
-	if entry.Kind != yaml.MappingNode {
-		return fmt.Errorf("role %q is not a mapping", role)
-	}
-	if n == 0 {
-		SetYAMLField(entry, "max_instances", "")
-	} else {
-		SetYAMLField(entry, "max_instances", strconv.Itoa(n))
-		YAMLValue(entry, "max_instances").Tag = "!!int"
-	}
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
-		return err
-	}
-	if _, err := ParseBoardConfigFor(dir, buf.Bytes()); err != nil {
-		return err
-	}
-	return AtomicWrite(path, buf.Bytes())
-}
-
-// SetDefaultWorkflow changes only default_workflow in .tasks/board.yaml. It
-// edits the YAML node tree so comments and key order survive, validates the
-// result (including that the workflow exists), then replaces the file. An empty
-// name removes the key; a missing file is created from BoardExample.
-func SetDefaultWorkflow(dir, name string) error {
-	path := BoardConfigPath(dir)
-	b, err := os.ReadFile(path)
+// SetBoardField sets one scalar in .tasks/board.yaml at path, for example
+// {"max_fires_per_hour"} or {"roles", "planner", "tier"}. It edits the YAML node
+// tree so comments and key order survive, validates the result, then replaces
+// the file. An empty value removes the key. An absent file is created from
+// BoardExample on the first change. Parent keys must already exist.
+func SetBoardField(dir string, path []string, value string) error {
+	b, err := os.ReadFile(BoardConfigPath(dir))
 	if os.IsNotExist(err) {
-		if name == "" {
+		if value == "" {
 			return nil
 		}
 		b, err = []byte(BoardExample), nil
@@ -681,23 +645,52 @@ func SetDefaultWorkflow(dir, name string) error {
 	if err := yaml.Unmarshal(b, &doc); err != nil {
 		return err
 	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+	if len(doc.Content) == 0 {
 		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
 	}
-	SetYAMLField(doc.Content[0], "default_workflow", name)
+	if doc.Kind != yaml.DocumentNode || doc.Content[0].Kind != yaml.MappingNode {
+		return fmt.Errorf("board.yaml is not a mapping")
+	}
+	m := doc.Content[0]
+	for i, k := range path[:len(path)-1] {
+		m = YAMLValue(m, k)
+		if m != nil && m.Kind == yaml.ScalarNode && m.Tag == "!!null" {
+			m.Kind, m.Tag, m.Value = yaml.MappingNode, "", "" // a bare `name:` becomes a mapping
+		}
+		if m == nil || m.Kind != yaml.MappingNode {
+			return fmt.Errorf("unknown %s", strings.Join(path[:i+1], "."))
+		}
+	}
+	key := path[len(path)-1]
+	SetYAMLField(m, key, value)
+	if v := YAMLValue(m, key); v != nil {
+		// Tag the scalar so the encoder quotes a string that would read as another type.
+		v.Tag = "!!str"
+		if _, err := strconv.Atoi(value); err == nil {
+			v.Tag = "!!int"
+		}
+	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(&doc); err != nil {
 		return err
 	}
-	if _, err := ParseBoardConfigFor(dir, buf.Bytes()); err != nil {
-		return err
+	return SaveBoardConfig(dir, buf.Bytes())
+}
+
+// SetRoleMaxInstances sets roles.<role>.max_instances; 0 removes the key (no limit).
+func SetRoleMaxInstances(dir, role string, n int) error {
+	v := ""
+	if n != 0 {
+		v = strconv.Itoa(n)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	return AtomicWrite(path, buf.Bytes())
+	return SetBoardField(dir, []string{"roles", role, "max_instances"}, v)
+}
+
+// SetDefaultWorkflow sets default_workflow; an empty name removes the key.
+func SetDefaultWorkflow(dir, name string) error {
+	return SetBoardField(dir, []string{"default_workflow"}, name)
 }
 
 func AtomicWrite(path string, b []byte) error {
