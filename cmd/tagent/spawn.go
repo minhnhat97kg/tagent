@@ -322,16 +322,11 @@ func nativeEffortArgs(name, effort string) ([]string, error) {
 	if err := tasks.ValidateEffort(name, effort); err != nil {
 		return nil, err
 	}
-	switch roles.Harness(name) {
-	case "pi":
-		return []string{"--thinking", effort}, nil
-	case "claude":
-		return []string{"--effort", effort}, nil
-	case "codex":
-		return []string{"-c", "model_reasoning_effort=" + strconv.Quote(effort)}, nil
-	default:
+	args := roles.EffortFlags(name, effort)
+	if args == nil {
 		return nil, fmt.Errorf("effort is unsupported for %s", name)
 	}
+	return args, nil
 }
 
 // nativeRoleConfig supplies the live main-checkout definition without copying

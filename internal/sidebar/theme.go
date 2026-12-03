@@ -19,6 +19,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"tagent/internal/roles"
 	"tagent/internal/tmux"
 )
 
@@ -300,27 +301,18 @@ func (t Theme) StatusColor(status tmux.PaneStatus, attention bool) lipgloss.Colo
 
 // AgentColor maps an agent type to a color.
 func (t Theme) AgentColor(agent tmux.AgentType) lipgloss.Color {
-	switch agent {
-	case tmux.AgentClaude, tmux.AgentClaudeAPI:
-		return t.AgentClaude
-	case tmux.AgentCodex:
-		return t.AgentCodex
-	case tmux.AgentOpenCode:
-		return t.AgentOpenCode
-	case "pi":
-		return t.AgentPi
-	case "antigravity":
-		return t.AgentAntigravity
-	case "copilot":
-		return t.AgentCopilot
-	case "gemini":
-		return t.AgentGemini
-	case "cursor-agent":
-		return t.AgentCursor
-	case "aider":
-		return t.AgentAider
-	case "amp":
-		return t.AgentAmp
+	name := string(agent)
+	if tmux.IsClaude(name) { // the second Claude Code install shares the claude color
+		name = string(tmux.AgentClaude)
+	}
+	h, ok := roles.Agent(name)
+	if !ok || h.Color == "" {
+		return t.StatusUnknown
+	}
+	for _, f := range t.themeColorTokens() {
+		if f.name == h.Color {
+			return *f.ptr
+		}
 	}
 	return t.StatusUnknown
 }

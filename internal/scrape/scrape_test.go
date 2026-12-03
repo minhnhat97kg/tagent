@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"tagent/internal/process"
+	"tagent/internal/roles"
 	"tagent/internal/tmux"
 )
 
@@ -80,5 +81,17 @@ func TestIsInterruptedIgnoresRunningScript(t *testing.T) {
 	old := "  ⎿  Interrupted by user\n" + strings.Repeat("● done\n", 10) + "✻ Churned for 3m 30s" + box
 	if IsInterrupted(old) {
 		t.Error("stale interrupt flagged")
+	}
+}
+
+func TestDetectAgentRegisteredHarness(t *testing.T) {
+	undo := roles.Register(roles.HarnessSpec{Name: "fake-cli"})
+	defer undo()
+	snap := process.FromPSOutput(`
+  100     1 zsh   -zsh
+  200   100 fake-cli fake-cli --run
+`)
+	if got := DetectAgent(snap, 100); got != "fake-cli" {
+		t.Fatalf("DetectAgent = %q, want fake-cli", got)
 	}
 }

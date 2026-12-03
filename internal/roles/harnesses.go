@@ -29,7 +29,63 @@ type HarnessSpec struct {
 	Env     map[string]string `yaml:"env"`
 	Usage   []UsageSpec       `yaml:"usage"`
 	Efforts []string          `yaml:"efforts"`
+
+	// Facts set in code and never read from yml. Aliases are command base names
+	// that count as this harness. Levels are the effort levels a command of this
+	// kind accepts (nil: none). AgentDir is its own agents directory under the
+	// repo ("" none). Color is the theme token of its agent color ("" none).
+	// Scraped: the screen scraper detects it by process name (the name itself for
+	// a registered harness; set explicitly for detected-only agents).
+	Aliases  []string `yaml:"-"`
+	Levels   []string `yaml:"-"`
+	AgentDir string   `yaml:"-"`
+	Color    string   `yaml:"-"`
+	Scraped  bool     `yaml:"-"`
+	// Quota is the usage quota a command of this kind draws on: "claude", "codex"
+	// ("" none). EffortArgs is the argv that passes a level, "{effort}" for the
+	// level itself (nil: no effort flag). Install is how `tagent install` wires it.
+	Quota      string      `yaml:"-"`
+	EffortArgs []string    `yaml:"-"`
+	Install    InstallSpec `yaml:"-"`
 }
+
+// InstallSpec is how `tagent install` wires a harness into its config. Paths are
+// relative to $HOME. Only code sets it; a harnesses.yml entry has none.
+type InstallSpec struct {
+	Detect  []string // a path (contains "/" or starts with ".") or a binary on PATH shows the harness is present
+	Hooks   string   // JSON hooks file
+	Skills  string   // skills root (<root>/tagent/SKILL.md)
+	File    string   // extension/plugin file to write ("" none)
+	Legacy  []string // files older installs wrote; removed on install and uninstall
+	Instr   string   // global instructions file for a marked block
+	Note    string   // shown after install
+	MCP     MCPReg   // how to register the `tagent mcp` server
+	Rtk     RtkWiring
+	RtkSkip string // why rtk does not wire this harness ("" when it does)
+}
+
+// MCPReg registers `tagent mcp` with a harness: through its own CLI (CLI != "")
+// or by merging one entry into a JSON config.
+type MCPReg struct {
+	CLI   string   // binary with `mcp add|remove` subcommands
+	Add   []string // extra args before the server name
+	File  string   // JSON config (relative to $HOME)
+	Key   string   // map of servers in that file
+	Shape string   // entry shape: "" = {command,args}, "opencode", "copilot"
+}
+
+// RtkWiring is the `rtk init` flags for a harness. Check is a file (relative to
+// $HOME) that shows the harness is already wired when it contains Needle. Zero
+// Args means rtk does not wire the harness.
+type RtkWiring struct {
+	Args   []string
+	Check  string
+	Needle string
+}
+
+// RtkOpenCodePlugin is written by `rtk init --opencode`; `rtk init --uninstall`
+// for any other harness also deletes it.
+const RtkOpenCodePlugin = ".config/opencode/plugins/rtk.ts"
 
 // UsageSpec is one usage row of a harness: a shell command that prints the
 // percentage used.
@@ -44,15 +100,18 @@ var effortName = regexp.MustCompile(`^[a-z0-9]+$`)
 
 // kindEfforts are the levels a kind's command can pass on (see nativeEffortArgs); nil when it takes none.
 func kindEfforts(kind string) []string {
-	switch kind {
-	case "pi":
-		return []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
-	case "claude":
-		return []string{"low", "medium", "high", "xhigh", "max"}
-	case "codex":
-		return []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+	h, _ := kindSpec(kind)
+	return h.Levels
+}
+
+// kindSpec is the built-in entry of a kind, by name or alias; false when there is none.
+func kindSpec(kind string) (HarnessSpec, bool) {
+	for _, h := range registry {
+		if h.Name == kind || slices.Contains(h.Aliases, kind) {
+			return h, true
+		}
 	}
-	return nil
+	return HarnessSpec{}, false
 }
 
 // Efforts are the levels the harness name accepts: the only list validation, dispatch and the web use. nil: none.
@@ -89,17 +148,144 @@ func KnownEffort(level string) bool {
 	return false
 }
 
-var builtinHarnesses = []string{"claude", "codex", "opencode", "gemini", "pi", "copilot", "amp"}
+// registry is the built-in list, in pick order: what LoadHarnesses returns
+// without a harnesses.yml. Register adds to it; only init code and tests call it.
+var (
+	registry = []HarnessSpec{
+		{Name: "claude", Aliases: []string{"claude-api"}, AgentDir: ".claude/agents", Color: "agent_claude",
+			Levels: []string{"low", "medium", "high", "xhigh", "max"}, Quota: "claude", EffortArgs: []string{"--effort", "{effort}"},
+			Install: InstallSpec{Detect: []string{".claude", "claude"}, Hooks: ".claude/settings.json", Skills: ".claude/skills",
+				MCP:  MCPReg{CLI: "claude", Add: []string{"-s", "user"}},
+				Rtk:  RtkWiring{Args: []string{"-g", "--auto-patch"}, Check: ".claude/settings.json", Needle: "rtk hook claude"},
+				Note: "Code Mode is on globally (env in ~/.claude/settings.json). Claude asks for consent once: answer it yourself in the first claude session. Opt out: set CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 in that env; tagent then leaves it alone."}},
+		{Name: "codex", AgentDir: ".codex/agents", Color: "agent_codex",
+			Levels: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, Quota: "codex", EffortArgs: []string{"-c", `model_reasoning_effort="{effort}"`},
+			Install: InstallSpec{Detect: []string{".codex", "codex"}, Hooks: ".codex/hooks.json", Skills: ".codex/skills",
+				MCP:  MCPReg{CLI: "codex"},
+				Rtk:  RtkWiring{Args: []string{"-g", "--codex"}, Check: ".codex/AGENTS.md", Needle: "RTK.md"},
+				Note: "Codex runs hooks only when its hooks feature is enabled in your version — if status stays 'unknown', the screen scraper still covers it."}},
+		{Name: "opencode", AgentDir: ".opencode/agents", Color: "agent_opencode",
+			// OpenCode v2 discovers both directories, but only treats `plugins/`
+			// as V2. Older tagent installs wrote the V1 plugin to `plugin/`;
+			// remove that file so v2 can't load the stale, rejected copy.
+			Install: InstallSpec{Detect: []string{".config/opencode", "opencode"},
+				File: ".config/opencode/plugins/tagent.js", Legacy: []string{".config/opencode/plugin/tagent.js"},
+				Instr: ".config/opencode/AGENTS.md",
+				MCP:   MCPReg{File: ".config/opencode/opencode.json", Key: "mcp", Shape: "opencode"},
+				Rtk:   RtkWiring{Args: []string{"-g", "--opencode", "--auto-patch"}, Check: RtkOpenCodePlugin}}},
+		{Name: "gemini", Color: "agent_gemini",
+			Install: InstallSpec{Detect: []string{".gemini", "gemini"}, Instr: ".gemini/GEMINI.md",
+				MCP:     MCPReg{File: ".gemini/settings.json", Key: "mcpServers"},
+				Note:    "status comes from screen detection",
+				RtkSkip: "rtk skipped: `rtk init --gemini` overwrites GEMINI.md, and uninstall deletes it"}},
+		{Name: "pi", Color: "agent_pi", Levels: []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}, EffortArgs: []string{"--thinking", "{effort}"},
+			Install: InstallSpec{Detect: []string{".pi", "pi"}, File: ".pi/agent/extensions/tagent.ts", Skills: ".pi/agent/skills",
+				MCP:  MCPReg{File: ".pi/agent/mcp.json", Key: "mcpServers"},
+				Note: "MCP needs the pi-mcp-adapter extension (pi install npm:pi-mcp-adapter)",
+				Rtk:  RtkWiring{Args: []string{"-g", "--agent", "pi", "--auto-patch"}, Check: ".pi/agent/extensions/rtk.ts"}}},
+		{Name: "copilot", Color: "agent_copilot",
+			Install: InstallSpec{Detect: []string{".copilot", "copilot"}, Instr: ".copilot/copilot-instructions.md",
+				MCP:  MCPReg{File: ".copilot/mcp-config.json", Key: "mcpServers", Shape: "copilot"},
+				Note: "status comes from screen detection",
+				Rtk:  RtkWiring{Args: []string{"-g", "--copilot", "--auto-patch"}, Check: ".copilot/hooks/rtk-rewrite.json"}}},
+		{Name: "amp", Color: "agent_amp",
+			Install: InstallSpec{Detect: []string{".config/amp", "amp"}, Instr: ".config/amp/AGENTS.md",
+				MCP:     MCPReg{File: ".config/amp/settings.json", Key: "amp.mcpServers"},
+				Note:    "status comes from screen detection",
+				RtkSkip: "rtk unsupported by amp"}},
+	}
+
+	// detectedOnly are agent labels the app shows but cannot launch: they are not
+	// pickable (HarnessNames), only recognised in panes and on screen.
+	detectedOnly = []HarnessSpec{
+		{Name: "antigravity", Color: "agent_antigravity"},
+		{Name: "cursor-agent", Color: "agent_cursor", Scraped: true},
+		{Name: "aider", Color: "agent_aider", Scraped: true},
+	}
+)
+
+// Agent is the entry of an agent label: a registered harness or a detected-only
+// agent, by exact name. Aliases do not count; callers map them first.
+func Agent(name string) (HarnessSpec, bool) {
+	for _, list := range [][]HarnessSpec{registry, detectedOnly} {
+		for _, h := range list {
+			if h.Name == name {
+				return h, true
+			}
+		}
+	}
+	return HarnessSpec{}, false
+}
+
+// ScrapeLabel maps a process name to the agent label the screen scraper reports.
+func ScrapeLabel(process string) (string, bool) {
+	for _, h := range registry {
+		if h.Name == process {
+			return h.Name, true
+		}
+	}
+	for _, h := range detectedOnly {
+		if h.Scraped && h.Name == process {
+			return h.Name, true
+		}
+	}
+	return "", false
+}
+
+// Register adds h to the built-in list and returns the func that removes it.
+// A harnesses.yml still replaces the whole list. Panics on a duplicate name.
+func Register(h HarnessSpec) (undo func()) {
+	if _, ok := Agent(h.Name); ok {
+		panic("roles: harness registered twice: " + h.Name)
+	}
+	registry = append(registry, h)
+	return func() { registry = slices.DeleteFunc(registry, func(e HarnessSpec) bool { return e.Name == h.Name }) }
+}
+
+// Registered is the built-in and registered list in pick order, as LoadHarnesses
+// returns it without a harnesses.yml. Install reads the table through it.
+func Registered() []HarnessSpec { return slices.Clone(registry) }
+
+// QuotaFor is the usage quota a harness name draws on (see HarnessSpec.Quota); "" none.
+// Its model is the one exception to the table: a pi model on openai-codex draws on codex.
+func QuotaFor(name, model string) string {
+	kind := Harness(name)
+	if kind == "pi" && strings.HasPrefix(model, "openai-codex/") {
+		return "codex"
+	}
+	h, _ := Agent(kind)
+	return h.Quota
+}
+
+// IsQuota reports whether name is the quota of some built-in harness.
+func IsQuota(name string) bool {
+	for _, h := range registry {
+		if h.Quota != "" && h.Quota == name {
+			return true
+		}
+	}
+	return false
+}
+
+// EffortFlags is the argv that passes level to a command of this name, nil when it takes none.
+func EffortFlags(name, level string) []string {
+	h, _ := Agent(Harness(name))
+	if h.EffortArgs == nil {
+		return nil
+	}
+	out := slices.Clone(h.EffortArgs)
+	for i := range out {
+		out[i] = strings.ReplaceAll(out[i], "{effort}", level)
+	}
+	return out
+}
 
 // LoadHarnesses reads ~/.config/tagent/harnesses.yml; a missing or empty file
 // means the built-in list. On error it still returns the built-ins, so lists
 // keep working while a launch reports the error. Global only: a repository
 // must not be able to add launch flags.
 func LoadHarnesses() ([]HarnessSpec, error) {
-	def := make([]HarnessSpec, len(builtinHarnesses))
-	for i, name := range builtinHarnesses {
-		def[i] = HarnessSpec{Name: name}
-	}
+	def := slices.Clone(registry)
 	path := filepath.Join(apppath.ConfigDir(), "harnesses.yml")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

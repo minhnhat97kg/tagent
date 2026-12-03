@@ -1,5 +1,7 @@
 package tmux
 
+import "tagent/internal/roles"
+
 // Agent labels written by the hook into PaneAgent. This is a contract, do not change.
 const (
 	AgentClaude   AgentType = "claude"
@@ -16,15 +18,6 @@ func IsClaude(label string) bool {
 	return label == string(AgentClaude) || label == string(AgentClaudeAPI)
 }
 
-// otherAgents are agent labels accepted besides the three above: agents
-// with a hook adapter but no special-casing in the query layer (pi,
-// antigravity), and agents only the screen scraper detects (internal/scrape
-// — keep in sync with its manifest list).
-var otherAgents = map[string]bool{
-	"pi": true, "antigravity": true,
-	"copilot": true, "gemini": true, "cursor-agent": true, "aider": true, "amp": true,
-}
-
 // AgentType is the kind of AI agent running in a pane.
 //
 // Go has no enums that carry data, so we use a named string type: its value
@@ -39,7 +32,8 @@ func ParseAgentType(label string) (AgentType, bool) {
 	case AgentClaude, AgentClaudeAPI, AgentCodex, AgentOpenCode:
 		return AgentType(label), true
 	}
-	if otherAgents[label] {
+	// Every other agent is a registered harness or a detected-only agent (internal/roles).
+	if _, ok := roles.Agent(label); ok {
 		return AgentType(label), true
 	}
 	return AgentUnknown, false

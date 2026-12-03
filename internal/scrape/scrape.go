@@ -21,6 +21,7 @@ import (
 	"tagent/internal/notify"
 	"tagent/internal/process"
 	"tagent/internal/queue"
+	"tagent/internal/roles"
 	"tagent/internal/schedule"
 	"tagent/internal/tmux"
 )
@@ -40,20 +41,6 @@ const (
 	idleTicks = 2
 	srcScrape = "scrape"
 )
-
-// agents maps a process name (comm, argv0 or argv1 basename) to the label
-// written to @pane_agent. Labels must be accepted by tmux.ParseAgentType.
-var agents = map[string]string{
-	"claude":       "claude",
-	"codex":        "codex",
-	"opencode":     "opencode",
-	"pi":           "pi",
-	"copilot":      "copilot",
-	"gemini":       "gemini",
-	"cursor-agent": "cursor-agent",
-	"aider":        "aider",
-	"amp":          "amp",
-}
 
 // ponytail: one generic pattern set for every agent; per-agent manifests
 // (like herdr's) if a specific CLI gets misclassified.
@@ -99,13 +86,13 @@ func Classify(screen string) tmux.PaneStatus {
 func DetectAgent(snap *process.Snapshot, panePID int) string {
 	for pid := range snap.Descendants([]int{panePID}) {
 		info := snap.InfoByPID[pid]
-		if a, ok := agents[process.CommandBasename(info.Comm)]; ok {
+		if a, ok := roles.ScrapeLabel(process.CommandBasename(info.Comm)); ok {
 			return a
 		}
 		// Node/Python CLIs: argv = [node, /path/to/bin/gemini, …].
 		argv := strings.Fields(info.Args)
 		for i := 0; i < len(argv) && i < 2; i++ {
-			if a, ok := agents[process.CommandBasename(strings.Trim(argv[i], `"`))]; ok {
+			if a, ok := roles.ScrapeLabel(process.CommandBasename(strings.Trim(argv[i], `"`))); ok {
 				return a
 			}
 		}
@@ -302,12 +289,8 @@ func checkExited(p pane, snap *process.Snapshot, streak map[string]int) {
 
 // knownAgent: only agents DetectAgent can find may be declared exited.
 func knownAgent(label string) bool {
-	for _, a := range agents {
-		if a == label {
-			return true
-		}
-	}
-	return false
+	_, ok := roles.ScrapeLabel(label)
+	return ok
 }
 
 // IsInterrupted: idle screen with an "Interrupted" line near the bottom.

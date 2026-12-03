@@ -1,6 +1,10 @@
 package tmux
 
-import "testing"
+import (
+	"testing"
+
+	"tagent/internal/roles"
+)
 
 func TestParsePaneStatus(t *testing.T) {
 	cases := map[string]PaneStatus{
@@ -48,6 +52,14 @@ func TestPaneStatusIcon(t *testing.T) {
 		if got := status.Icon(); got != want {
 			t.Errorf("%q.Icon() = %q, want %q", status, got, want)
 		}
+	}
+}
+
+func TestParseAgentTypeRegisteredHarness(t *testing.T) {
+	undo := roles.Register(roles.HarnessSpec{Name: "fake-agent"})
+	defer undo()
+	if got, ok := ParseAgentType("fake-agent"); !ok || got != AgentType("fake-agent") {
+		t.Fatalf("registered harness: (%q, %v)", got, ok)
 	}
 }
 

@@ -102,7 +102,7 @@ func Save(c Config) error {
 // Validate reports why c cannot be saved or dispatched.
 func (c Config) Validate() error {
 	for p, v := range c.Limits {
-		if p != "claude" && p != "codex" && !hasUsage(p) {
+		if !roles.IsQuota(p) && !hasUsage(p) {
 			return fmt.Errorf("limits: unknown provider %q (claude, codex, or a harness with usage commands)", p)
 		}
 		if v < 1 || v > 100 {
@@ -185,13 +185,7 @@ func source(h, m string, specs []roles.HarnessSpec, snap quota.Snapshot, read Re
 	if configured && len(spec.Env) > 0 {
 		return "", nil
 	}
-	name := ""
-	switch kind := roles.Harness(h); {
-	case kind == "claude":
-		name = "claude"
-	case kind == "codex" || (kind == "pi" && strings.HasPrefix(m, "openai-codex/")):
-		name = "codex"
-	}
+	name := roles.QuotaFor(h, m)
 	if name == "" {
 		return "", nil
 	}

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"tagent/internal/roles"
 )
 
 func testEnv(t *testing.T) env {
@@ -24,7 +26,7 @@ func TestMCPRegister(t *testing.T) {
 		calls = append(calls, name+" "+strings.Join(args, " "))
 		return nil
 	}
-	if err := e.setMCP(mcpReg{cli: "claude", add: []string{"-s", "user"}}, true); err != nil {
+	if err := e.setMCP(roles.MCPReg{CLI: "claude", Add: []string{"-s", "user"}}, true); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"claude mcp remove -s user tagent", "claude mcp add -s user tagent -- /opt/tagent/bin/tagent mcp"}
@@ -33,10 +35,10 @@ func TestMCPRegister(t *testing.T) {
 	}
 
 	h, _ := find("opencode")
-	cfg := e.path(h.mcp.file)
+	cfg := e.path(h.MCP.File)
 	os.MkdirAll(filepath.Dir(cfg), 0o755)
 	os.WriteFile(cfg, []byte(`{"mcp":{"other":{"type":"local"}}}`), 0o644)
-	if err := e.setMCP(h.mcp, true); err != nil {
+	if err := e.setMCP(h.MCP, true); err != nil {
 		t.Fatal(err)
 	}
 	m := readJSON(t, cfg)["mcp"].(map[string]any)
@@ -44,7 +46,7 @@ func TestMCPRegister(t *testing.T) {
 	if m["other"] == nil || got[0] != e.bin || got[1] != "mcp" {
 		t.Fatalf("mcp = %v", m)
 	}
-	if err := e.setMCP(h.mcp, false); err != nil {
+	if err := e.setMCP(h.MCP, false); err != nil {
 		t.Fatal(err)
 	}
 	if m := readJSON(t, cfg)["mcp"].(map[string]any); m["tagent"] != nil || m["other"] == nil {
@@ -160,7 +162,7 @@ func TestPluginsPointAtBinary(t *testing.T) {
 		if err := e.install(h); err != nil {
 			t.Fatal(err)
 		}
-		b, err := os.ReadFile(e.path(h.file))
+		b, err := os.ReadFile(e.path(h.File))
 		if err != nil || !strings.Contains(string(b), `"/opt/tagent/bin/tagent"`) {
 			t.Errorf("%s plugin must call the binary by absolute path:\n%s", name, b)
 		}
@@ -210,8 +212,8 @@ await new Promise(resolve => setTimeout(resolve, 1000));
 func TestOpenCodePluginUsesV2DirAndRemovesLegacy(t *testing.T) {
 	e := testEnv(t)
 	h, _ := find("opencode")
-	if h.file != ".config/opencode/plugins/tagent.js" {
-		t.Fatalf("opencode plugin path = %q, want the V2 plugins/ directory", h.file)
+	if h.File != ".config/opencode/plugins/tagent.js" {
+		t.Fatalf("opencode plugin path = %q, want the V2 plugins/ directory", h.File)
 	}
 
 	// An older tagent wrote the V1 plugin into plugin/ (singular).
@@ -260,7 +262,7 @@ func TestOpenCodePluginUsesV2DirAndRemovesLegacy(t *testing.T) {
 func TestDryRunWritesNothing(t *testing.T) {
 	e := testEnv(t)
 	e.dry = true
-	for _, h := range harnesses {
+	for _, h := range harnesses() {
 		if err := e.install(h); err != nil {
 			t.Fatal(err)
 		}
@@ -276,5 +278,37 @@ func TestSetBlockReplacesOldNamedBlock(t *testing.T) {
 	got := setBlock(old, "new")
 	if strings.Contains(got, "tmux-agent") || !strings.Contains(got, "new") || !strings.HasPrefix(got, "keep") || strings.Count(got, blockBegin) != 1 {
 		t.Fatalf("%q", got)
+	}
+}
+
+// Install order is the historical one, not the registry's pick order, so
+// `tagent install` output and the harness list do not change.
+func TestInstallOrderIsHistorical(t *testing.T) {
+	want := []string{"claude", "codex", "pi", "opencode", "gemini", "copilot", "amp"}
+	if got := Names(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("Names = %v, want %v", got, want)
+	}
+}
+
+// A harness registered later is installed after the historical ones, in registry order.
+func TestUnlistedHarnessInstallsLast(t *testing.T) {
+	undo := roles.Register(roles.HarnessSpec{Name: "fake-order"})
+	defer undo()
+	got := Names()
+	if len(got) == 0 || got[len(got)-1] != "fake-order" {
+		t.Fatalf("Names = %v, want fake-order last", got)
+	}
+}
+
+// A registered harness is seen by install: listed, found by name, and wired from its spec.
+func TestRegisteredHarnessInstallSeesIt(t *testing.T) {
+	undo := roles.Register(roles.HarnessSpec{Name: "fake-inst", Install: roles.InstallSpec{Detect: []string{".fake-inst"}, Instr: ".fake-inst/AGENTS.md"}})
+	defer undo()
+	if !strings.Contains(strings.Join(Names(), ","), "fake-inst") {
+		t.Fatalf("Names = %v", Names())
+	}
+	h, ok := find("fake-inst")
+	if !ok || h.Instr != ".fake-inst/AGENTS.md" {
+		t.Fatalf("find = %+v %v", h, ok)
 	}
 }

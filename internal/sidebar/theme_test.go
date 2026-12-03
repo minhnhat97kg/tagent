@@ -5,6 +5,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"tagent/internal/roles"
 	"tagent/internal/tmux"
 )
 
@@ -399,5 +400,14 @@ func TestStatusStyleWithCustomColorFromOption(t *testing.T) {
 	style := th.StatusStyle(tmux.StatusError, false)
 	if got := style.GetForeground(); got != lipgloss.Color("#ff0000") {
 		t.Errorf("StatusStyle(Error) after changing the option = %v, want #ff0000", got)
+	}
+}
+
+func TestAgentColorRegisteredHarness(t *testing.T) {
+	th := DefaultTheme()
+	undo := roles.Register(roles.HarnessSpec{Name: "fake-color", Color: "agent_codex"})
+	defer undo()
+	if got := th.AgentColor("fake-color"); got != th.AgentCodex {
+		t.Fatalf("AgentColor(fake-color) = %v, want agent_codex %v", got, th.AgentCodex)
 	}
 }

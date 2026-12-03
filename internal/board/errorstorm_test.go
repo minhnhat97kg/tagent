@@ -23,11 +23,7 @@ triggers:
 		if err := tasks.Comment(scope, task.ID, "user", "try again", nil); err != nil {
 			t.Fatal(err)
 		}
-		ctx, stop := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		if err := Run(ctx, dir, fail); err != nil {
-			t.Fatal(err)
-		}
-		stop()
+		runUntilFired(t, dir, fail)
 	}
 	if calls != 3 {
 		t.Fatalf("fire called %d times, want 3", calls)
@@ -50,9 +46,20 @@ func runComment(t *testing.T, dir, scope, id string, fire Fire) {
 	if err := tasks.Comment(scope, id, "user", "try again", nil); err != nil {
 		t.Fatal(err)
 	}
-	ctx, stop := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	runUntilFired(t, dir, fire)
+}
+
+// runUntilFired runs the board until the dispatch has fired and its failure was
+// recorded. A fixed short timeout raced with a loaded machine; the grace timer
+// starts only once fire is called, with a long ceiling if it never is.
+func runUntilFired(t *testing.T, dir string, fire Fire) {
+	t.Helper()
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
-	if err := Run(ctx, dir, fire); err != nil {
+	if err := Run(ctx, dir, func(a Action) error {
+		defer time.AfterFunc(150*time.Millisecond, stop)
+		return fire(a)
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

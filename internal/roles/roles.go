@@ -34,7 +34,7 @@ var legacyHarnesses = []string{"claude", "codex", "opencode"}
 // harnesses.yml counts as the command it runs.
 func Harness(command string) string {
 	// ponytail: reads harnesses.yml per non-built-in lookup; cache if it shows in a profile.
-	if command != "" && !slices.Contains(builtinHarnesses, command) {
+	if command != "" && !slices.ContainsFunc(registry, func(e HarnessSpec) bool { return e.Name == command }) {
 		list, _ := LoadHarnesses()
 		for _, h := range list {
 			if h.Name == command && h.Command != "" {
@@ -52,8 +52,8 @@ func kindOf(command string) string {
 		return "claude"
 	}
 	base := filepath.Base(fields[0])
-	if base == "claude-api" { // second Claude Code install: same harness, own label
-		return "claude"
+	if h, ok := kindSpec(base); ok { // an alias (claude-api: second Claude Code install) is its harness
+		return h.Name
 	}
 	return base
 }
@@ -105,15 +105,11 @@ func Memory(dir, name string) string {
 // DirFor is a harness's own agents directory. It is read for legacy files and
 // used when handing a native definition to a harness; the app never writes here.
 func DirFor(dir, harness string) string {
-	switch Harness(harness) {
-	case "claude":
-		return filepath.Join(Root(dir), ".claude", "agents")
-	case "codex":
-		return filepath.Join(Root(dir), ".codex", "agents")
-	case "opencode":
-		return filepath.Join(Root(dir), ".opencode", "agents")
+	h, _ := kindSpec(Harness(harness))
+	if h.AgentDir == "" {
+		return ""
 	}
-	return ""
+	return filepath.Join(Root(dir), filepath.FromSlash(h.AgentDir))
 }
 
 // ListLocal is every instruction file in the repo: .tasks/agents first, then the

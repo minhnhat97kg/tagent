@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"tagent/internal/roles"
 	"tagent/internal/setup"
 )
 
@@ -19,35 +20,13 @@ import (
 
 const rtkInstallURL = "https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh"
 
-// rtkOpenCodePlugin is written by `rtk init --opencode`. `rtk init --uninstall`
-// for any other harness also deletes it, so claude's uninstall restores it.
-const rtkOpenCodePlugin = ".config/opencode/plugins/rtk.ts"
+// rtkOpenCodePlugin is the file rtk writes for opencode (roles.RtkOpenCodePlugin).
+const rtkOpenCodePlugin = roles.RtkOpenCodePlugin
 
-// rtkWiring is the `rtk init` flags for a harness. check is a file (relative
-// to $HOME) that shows the harness is already wired when it contains needle.
-type rtkWiring struct {
-	args   []string
-	check  string
-	needle string
-}
-
-var rtkHarness = map[string]rtkWiring{
-	"claude":   {args: []string{"-g", "--auto-patch"}, check: ".claude/settings.json", needle: "rtk hook claude"},
-	"codex":    {args: []string{"-g", "--codex"}, check: ".codex/AGENTS.md", needle: "RTK.md"},
-	"pi":       {args: []string{"-g", "--agent", "pi", "--auto-patch"}, check: ".pi/agent/extensions/rtk.ts"},
-	"opencode": {args: []string{"-g", "--opencode", "--auto-patch"}, check: rtkOpenCodePlugin},
-	"copilot":  {args: []string{"-g", "--copilot", "--auto-patch"}, check: ".copilot/hooks/rtk-rewrite.json"},
-}
-
-// rtkSkip explains harnesses rtk does not wire.
-var rtkSkip = map[string]string{
-	"gemini": "rtk skipped: `rtk init --gemini` overwrites GEMINI.md, and uninstall deletes it",
-	"amp":    "rtk unsupported by amp",
-}
-
-func (w rtkWiring) wired(home string) bool {
-	b, err := os.ReadFile(filepath.Join(home, w.check))
-	return err == nil && strings.Contains(string(b), w.needle)
+// wired reports whether the harness's rtk wiring is already in place under home.
+func wired(w roles.RtkWiring, home string) bool {
+	b, err := os.ReadFile(filepath.Join(home, w.Check))
+	return err == nil && strings.Contains(string(b), w.Needle)
 }
 
 // marker is a tagent-owned file under ~/.config/tagent.
@@ -124,18 +103,22 @@ func (e env) rtkStep(name string, uninstall bool) {
 }
 
 func (e env) rtkWire(name string, uninstall bool) error {
-	if why, ok := rtkSkip[name]; ok {
+	h, ok := find(name)
+	if !ok {
+		return nil
+	}
+	if why := h.RtkSkip; why != "" {
 		if !uninstall {
 			e.say("rtk", why)
 		}
 		return nil
 	}
-	w, ok := rtkHarness[name]
-	if !ok {
+	w := h.Rtk
+	if w.Args == nil {
 		return nil
 	}
 	if !uninstall {
-		if w.wired(e.home) {
+		if wired(w, e.home) {
 			e.say("rtk", "kept existing wiring for "+name)
 			return nil
 		}
@@ -146,7 +129,7 @@ func (e env) rtkWire(name string, uninstall bool) error {
 		if e.rtk == "" {
 			return nil
 		}
-		if err := e.exec(e.rtk, append([]string{"init"}, w.args...)...); err != nil {
+		if err := e.exec(e.rtk, append([]string{"init"}, w.Args...)...); err != nil {
 			return fmt.Errorf("rtk init: %w", err)
 		}
 		e.say("rtk", "wired "+name)
@@ -167,10 +150,10 @@ func (e env) rtkWire(name string, uninstall bool) error {
 		}
 	} else {
 		if e.rtk == "" {
-			return fmt.Errorf("rtk binary not found; run `rtk init %s --uninstall` yourself", strings.Join(w.args, " "))
+			return fmt.Errorf("rtk binary not found; run `rtk init %s --uninstall` yourself", strings.Join(w.Args, " "))
 		}
 		saved, _ := os.ReadFile(e.path(rtkOpenCodePlugin))
-		args := slices.DeleteFunc(slices.Clone(w.args), func(a string) bool { return a == "--auto-patch" })
+		args := slices.DeleteFunc(slices.Clone(w.Args), func(a string) bool { return a == "--auto-patch" })
 		if err := e.exec(e.rtk, append(append([]string{"init"}, args...), "--uninstall")...); err != nil {
 			return fmt.Errorf("rtk uninstall: %w", err)
 		}

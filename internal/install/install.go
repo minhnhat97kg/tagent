@@ -24,71 +24,54 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"tagent/assets"
+	"tagent/internal/roles"
 	"tagent/internal/setup"
 )
 
-// harness describes one agent CLI and where its integration pieces go.
-// Paths are relative to $HOME.
+// harness is one registered harness as install sees it: its name and how it is
+// wired. The table lives in roles (HarnessSpec.Install).
 type harness struct {
-	name   string
-	detect []string // a config dir that exists, or a binary on PATH
-	hooks  string   // JSON config to merge hook entries into ("" = none)
-	file   string   // extension/plugin file to write ("" = none)
-	legacy []string // files older installs wrote; removed on install and uninstall
-	skills string   // skills root (<root>/tagent/SKILL.md)
-	instr  string   // global instructions file for a marked block
-	note   string   // shown after install
-	mcp    mcpReg   // how to register the `tagent mcp` server
+	name string
+	roles.InstallSpec
 }
 
-// mcpReg registers `tagent mcp` with a harness: through its own CLI
-// (cli != "") or by merging one entry into a JSON config.
-type mcpReg struct {
-	cli   string // binary with `mcp add|remove` subcommands
-	add   []string
-	file  string // JSON config (relative to $HOME)
-	key   string // map of servers in that file
-	shape string // entry shape: "" = {command,args}, "opencode", "copilot"
-}
+// installOrder is the order `tagent install` and `tagent install --list` have
+// always used. It differs from the registry's pick order, so it is kept here.
+// Harnesses not listed (registered later) follow in registry order.
+var installOrder = []string{"claude", "codex", "pi", "opencode", "gemini", "copilot", "amp"}
 
-var harnesses = []harness{
-	{name: "claude", detect: []string{".claude", "claude"}, hooks: ".claude/settings.json", skills: ".claude/skills",
-		mcp:  mcpReg{cli: "claude", add: []string{"-s", "user"}},
-		note: "Code Mode is on globally (env in ~/.claude/settings.json). Claude asks for consent once: answer it yourself in the first claude session. Opt out: set CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 in that env; tagent then leaves it alone."},
-	{name: "codex", detect: []string{".codex", "codex"}, hooks: ".codex/hooks.json", skills: ".codex/skills",
-		mcp:  mcpReg{cli: "codex"},
-		note: "Codex runs hooks only when its hooks feature is enabled in your version — if status stays 'unknown', the screen scraper still covers it."},
-	{name: "pi", detect: []string{".pi", "pi"}, file: ".pi/agent/extensions/tagent.ts", skills: ".pi/agent/skills",
-		mcp:  mcpReg{file: ".pi/agent/mcp.json", key: "mcpServers"},
-		note: "MCP needs the pi-mcp-adapter extension (pi install npm:pi-mcp-adapter)"},
-	{name: "opencode", detect: []string{".config/opencode", "opencode"},
-		// OpenCode v2 discovers both directories, but only treats `plugins/`
-		// as V2. Older tagent installs wrote the V1 plugin to `plugin/`;
-		// remove that file so v2 can't load the stale, rejected copy.
-		file:   ".config/opencode/plugins/tagent.js",
-		legacy: []string{".config/opencode/plugin/tagent.js"},
-		instr:  ".config/opencode/AGENTS.md",
-		mcp:    mcpReg{file: ".config/opencode/opencode.json", key: "mcp", shape: "opencode"}},
-	{name: "gemini", detect: []string{".gemini", "gemini"}, instr: ".gemini/GEMINI.md", mcp: mcpReg{file: ".gemini/settings.json", key: "mcpServers"}, note: "status comes from screen detection"},
-	{name: "copilot", detect: []string{".copilot", "copilot"}, instr: ".copilot/copilot-instructions.md", mcp: mcpReg{file: ".copilot/mcp-config.json", key: "mcpServers", shape: "copilot"}, note: "status comes from screen detection"},
-	{name: "amp", detect: []string{".config/amp", "amp"}, instr: ".config/amp/AGENTS.md", mcp: mcpReg{file: ".config/amp/settings.json", key: "amp.mcpServers"}, note: "status comes from screen detection"},
+// harnesses lists the registered harnesses in install order.
+func harnesses() []harness {
+	var out []harness
+	for _, s := range roles.Registered() {
+		out = append(out, harness{name: s.Name, InstallSpec: s.Install})
+	}
+	rank := func(name string) int {
+		if i := slices.Index(installOrder, name); i >= 0 {
+			return i
+		}
+		return len(installOrder)
+	}
+	slices.SortStableFunc(out, func(a, b harness) int { return rank(a.name) - rank(b.name) })
+	return out
 }
 
 // Names lists the supported harnesses.
 func Names() []string {
 	var out []string
-	for _, h := range harnesses {
+	for _, h := range harnesses() {
 		out = append(out, h.name)
 	}
 	return out
 }
 
 func find(name string) (harness, bool) {
-	for _, h := range harnesses {
+	for _, h := range harnesses() {
 		if h.name == name {
 			return h, true
 		}
@@ -97,7 +80,7 @@ func find(name string) (harness, bool) {
 }
 
 func (h harness) installed(home string) bool {
-	for _, d := range h.detect {
+	for _, d := range h.Detect {
 		if strings.Contains(d, "/") || strings.HasPrefix(d, ".") {
 			if _, err := os.Stat(filepath.Join(home, d)); err == nil {
 				return true
@@ -148,7 +131,7 @@ func Dispatch(uninstall bool, args []string, stdout, stderr io.Writer) int {
 	}
 	explicit := len(names) > 0
 	if !explicit {
-		for _, h := range harnesses {
+		for _, h := range harnesses() {
 			if h.installed(home) {
 				names = append(names, h.name)
 			}
@@ -180,8 +163,8 @@ func Dispatch(uninstall bool, args []string, stdout, stderr io.Writer) int {
 		} else {
 			err = e.install(h)
 			e.rtkStep(h.name, false)
-			if err == nil && h.note != "" {
-				fmt.Fprintf(stdout, "  note  %s\n", h.note)
+			if err == nil && h.Note != "" {
+				fmt.Fprintf(stdout, "  note  %s\n", h.Note)
 			}
 		}
 		if err != nil {
@@ -204,17 +187,17 @@ func list(home string, out io.Writer) int {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	defer w.Flush()
 	fmt.Fprintln(w, "HARNESS\tFOUND\tSTATUS\tDOCS FOR THE AGENT")
-	for _, h := range harnesses {
+	for _, h := range harnesses() {
 		found := "-"
 		if h.installed(home) {
 			found = "yes"
 		}
 		status := "screen detection"
 		switch {
-		case h.hooks != "":
-			status = "hooks → ~/" + h.hooks
-		case h.file != "":
-			status = "plugin → ~/" + h.file
+		case h.Hooks != "":
+			status = "hooks → ~/" + h.Hooks
+		case h.File != "":
+			status = "plugin → ~/" + h.File
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", h.name, found, status, "skills via tagent MCP (skill_list, skill_show)")
 	}
@@ -226,22 +209,22 @@ func (e env) path(rel string) string { return filepath.Join(e.home, rel) }
 func (e env) say(verb, what string) { fmt.Fprintf(e.out, "  %-6s %s\n", verb, what) }
 
 func (e env) install(h harness) error {
-	if h.hooks != "" {
+	if h.Hooks != "" {
 		snippet, ok := setup.BuildAgentSnippet(h.name, e.hookScript)
 		if !ok {
 			return fmt.Errorf("no hook definitions for %s", h.name)
 		}
-		if err := e.editJSON(e.path(h.hooks), func(cfg map[string]any) { mergeHooks(cfg, snippet, h.name) }); err != nil {
+		if err := e.editJSON(e.path(h.Hooks), func(cfg map[string]any) { mergeHooks(cfg, snippet, h.name) }); err != nil {
 			return err
 		}
-		e.say("hooks", "~/"+h.hooks)
+		e.say("hooks", "~/"+h.Hooks)
 	}
-	if h.file != "" {
-		if err := e.write(e.path(h.file), e.pluginSource(h.name)); err != nil {
+	if h.File != "" {
+		if err := e.write(e.path(h.File), e.pluginSource(h.name)); err != nil {
 			return err
 		}
-		e.say("plugin", "~/"+h.file)
-		for _, p := range h.legacy {
+		e.say("plugin", "~/"+h.File)
+		for _, p := range h.Legacy {
 			if err := e.remove(p); err != nil {
 				return err
 			}
@@ -252,20 +235,20 @@ func (e env) install(h harness) error {
 			return err
 		}
 	}
-	return e.setMCP(h.mcp, true)
+	return e.setMCP(h.MCP, true)
 }
 
 func (e env) uninstall(h harness) error {
-	if h.hooks != "" {
-		if _, err := os.Stat(e.path(h.hooks)); err == nil {
-			if err := e.editJSON(e.path(h.hooks), func(cfg map[string]any) { removeHooks(cfg, h.name) }); err != nil {
+	if h.Hooks != "" {
+		if _, err := os.Stat(e.path(h.Hooks)); err == nil {
+			if err := e.editJSON(e.path(h.Hooks), func(cfg map[string]any) { removeHooks(cfg, h.name) }); err != nil {
 				return err
 			}
-			e.say("hooks", "removed from ~/"+h.hooks)
+			e.say("hooks", "removed from ~/"+h.Hooks)
 		}
 	}
-	paths := append([]string{h.file}, h.legacy...)
-	paths = append(paths, filepath.Join(h.skills, "tagent"))
+	paths := append([]string{h.File}, h.Legacy...)
+	paths = append(paths, filepath.Join(h.Skills, "tagent"))
 	for _, p := range paths {
 		if p == "" || p == "tagent" {
 			continue
@@ -274,12 +257,12 @@ func (e env) uninstall(h harness) error {
 			return err
 		}
 	}
-	if h.instr != "" {
-		if b, err := os.ReadFile(e.path(h.instr)); err == nil && strings.Contains(string(b), blockBegin) {
-			if err := e.editText(e.path(h.instr), func(s string) string { return setBlock(s, "") }); err != nil {
+	if h.Instr != "" {
+		if b, err := os.ReadFile(e.path(h.Instr)); err == nil && strings.Contains(string(b), blockBegin) {
+			if err := e.editText(e.path(h.Instr), func(s string) string { return setBlock(s, "") }); err != nil {
 				return err
 			}
-			e.say("docs", "block removed from ~/"+h.instr)
+			e.say("docs", "block removed from ~/"+h.Instr)
 		}
 	}
 	if h.name == "claude" {
@@ -287,15 +270,15 @@ func (e env) uninstall(h harness) error {
 			return err
 		}
 	}
-	return e.setMCP(h.mcp, false)
+	return e.setMCP(h.MCP, false)
 }
 
 // setMCP adds (or removes) the `tagent` MCP server entry for a harness.
 // Re-running install replaces the entry, so the binary path stays current.
-func (e env) setMCP(m mcpReg, add bool) error {
+func (e env) setMCP(m roles.MCPReg, add bool) error {
 	switch {
-	case m.cli != "":
-		if _, err := exec.LookPath(m.cli); err != nil && e.run == nil {
+	case m.CLI != "":
+		if _, err := exec.LookPath(m.CLI); err != nil && e.run == nil {
 			return nil // config dir without the CLI: nothing to register with
 		}
 		if e.dry {
@@ -303,46 +286,46 @@ func (e env) setMCP(m mcpReg, add bool) error {
 		}
 		run := e.exec
 		rm := []string{"mcp", "remove"}
-		if len(m.add) > 0 {
-			rm = append(rm, m.add...)
+		if len(m.Add) > 0 {
+			rm = append(rm, m.Add...)
 		}
-		_ = run(m.cli, append(rm, "tagent")...) // absent is fine
+		_ = run(m.CLI, append(rm, "tagent")...) // absent is fine
 		if !add {
-			e.say("mcp", "removed from "+m.cli)
+			e.say("mcp", "removed from "+m.CLI)
 			return nil
 		}
-		args := append(append([]string{"mcp", "add"}, m.add...), "tagent", "--", e.bin, "mcp")
-		if err := run(m.cli, args...); err != nil {
-			return fmt.Errorf("%s mcp add: %w", m.cli, err)
+		args := append(append([]string{"mcp", "add"}, m.Add...), "tagent", "--", e.bin, "mcp")
+		if err := run(m.CLI, args...); err != nil {
+			return fmt.Errorf("%s mcp add: %w", m.CLI, err)
 		}
-		e.say("mcp", m.cli+" mcp add tagent")
-	case m.file != "":
-		path := e.path(m.file)
+		e.say("mcp", m.CLI+" mcp add tagent")
+	case m.File != "":
+		path := e.path(m.File)
 		if _, err := os.Stat(path); !add && err != nil {
 			return nil
 		}
 		err := e.editJSON(path, func(cfg map[string]any) {
-			servers, _ := cfg[m.key].(map[string]any)
+			servers, _ := cfg[m.Key].(map[string]any)
 			if servers == nil {
 				servers = map[string]any{}
 			}
 			delete(servers, "tagent")
 			if add {
-				servers["tagent"] = mcpEntry(m.shape, e.bin)
+				servers["tagent"] = mcpEntry(m.Shape, e.bin)
 			}
 			if len(servers) == 0 {
-				delete(cfg, m.key)
+				delete(cfg, m.Key)
 			} else {
-				cfg[m.key] = servers
+				cfg[m.Key] = servers
 			}
 		})
 		if err != nil {
 			return err
 		}
 		if add {
-			e.say("mcp", "~/"+m.file)
+			e.say("mcp", "~/"+m.File)
 		} else {
-			e.say("mcp", "removed from ~/"+m.file)
+			e.say("mcp", "removed from ~/"+m.File)
 		}
 	}
 	return nil

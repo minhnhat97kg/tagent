@@ -36,7 +36,7 @@ func TestHarnessEffortsParse(t *testing.T) {
 	}
 	// Custom levels on a kind that cannot pass them fail the whole file: built-ins are served.
 	write("harnesses:\n  - name: aider\n    efforts: [high]\n")
-	if _, err := LoadHarnesses(); err == nil || len(HarnessNames()) != len(builtinHarnesses) {
+	if _, err := LoadHarnesses(); err == nil || len(HarnessNames()) != len(builtinNames()) {
 		t.Fatalf("bad kind: %v", err)
 	}
 	write("harnesses:\n  - name: claude\n    efforts: [high; echo x]\n")
