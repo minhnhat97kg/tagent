@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"tagent/internal/configui"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -25,7 +26,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"tagent/internal/activity"
-	"tagent/internal/config"
 	"tagent/internal/git"
 	"tagent/internal/queue"
 	"tagent/internal/roles"
@@ -174,7 +174,7 @@ type model struct {
 
 	roles []string // role names, loaded when the Roles panel opens
 
-	editor *config.Editor // settings, loaded when the Settings tab opens
+	editor *configui.Editor // settings, loaded when the Settings tab opens
 
 	focus                   focus
 	cursor                  [4]int
@@ -453,7 +453,7 @@ func (m model) setTab(f focus) model {
 		m.roles = roles.NamesIn(m.repoDir)
 	case focusSettings:
 		if m.editor == nil {
-			m.editor = config.NewEditor()
+			m.editor = configui.NewEditor()
 			m.editor.Resize(m.width)
 		} else {
 			m.editor.Refresh()

@@ -1,8 +1,9 @@
-package config
+package configui
 
 import (
 	"fmt"
 	"path/filepath"
+	"tagent/internal/config"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -20,7 +21,7 @@ import (
 // to ConfigFile.
 type Editor struct {
 	cursor   int
-	rows     []Setting // Settings, then a row per workspace, then the add row
+	rows     []config.Setting // config.Settings, then a row per workspace, then the add row
 	values   map[string]string
 	editing  bool
 	input    textinput.Model
@@ -39,7 +40,7 @@ func NewEditor() *Editor {
 }
 
 // Selected is the row under the cursor.
-func (e *Editor) Selected() Setting { return e.rows[e.cursor] }
+func (e *Editor) Selected() config.Setting { return e.rows[e.cursor] }
 
 // Len is the number of rows.
 func (e *Editor) Len() int { return len(e.rows) }
@@ -68,14 +69,14 @@ func (e *Editor) Resize(width int) { e.input.Width = max(10, width-30) }
 // Refresh reloads every value and the workspaces, so a change made elsewhere
 // (`tagent config set`, another tagent) shows up when the screen opens.
 func (e *Editor) Refresh() {
-	e.rows = append([]Setting{}, Settings...)
-	for _, s := range Settings {
-		e.values[s.Key] = Get(s)
+	e.rows = append([]config.Setting{}, config.Settings...)
+	for _, s := range config.Settings {
+		e.values[s.Key] = config.Get(s)
 	}
 	for _, dir := range board.Workspaces() {
-		e.rows = append(e.rows, Setting{Key: dir, Group: "Workspaces", Label: dir, Kind: Workspace})
+		e.rows = append(e.rows, config.Setting{Key: dir, Group: "Workspaces", Label: dir, Kind: config.Workspace})
 	}
-	e.rows = append(e.rows, Setting{Group: "Workspaces", Label: "Add workspace…", Kind: AddWorkspace, Help: "a folder path, absolute or ~/…"})
+	e.rows = append(e.rows, config.Setting{Group: "Workspaces", Label: "Add workspace…", Kind: config.AddWorkspace, Help: "a folder path, absolute or ~/…"})
 	e.cursor = min(e.cursor, len(e.rows)-1)
 }
 
@@ -99,7 +100,7 @@ func (e *Editor) HandleKey(msg tea.KeyMsg) (quit bool, cmd tea.Cmd) {
 		case "enter":
 			e.editing = false
 			e.input.Blur()
-			if s := e.Selected(); s.Kind == AddWorkspace {
+			if s := e.Selected(); s.Kind == config.AddWorkspace {
 				e.addWorkspace(e.input.Value())
 			} else {
 				e.apply(s, e.input.Value())
@@ -123,35 +124,35 @@ func (e *Editor) HandleKey(msg tea.KeyMsg) (quit bool, cmd tea.Cmd) {
 		e.cursor = len(e.rows) - 1
 		return false, e.edit(e.Selected())
 	case "x":
-		if s.Kind == Workspace {
+		if s.Kind == config.Workspace {
 			e.removeWorkspace(s.Key)
 		}
 	case "enter", " ", "l", "right":
 		switch s.Kind {
-		case Bool:
+		case config.Bool:
 			e.apply(s, map[string]string{"on": "off", "off": "on"}[e.values[s.Key]])
-		case Choice, Preset:
+		case config.Choice, config.Preset:
 			e.apply(s, cycle(s.Choices, e.values[s.Key], 1))
-		case Workspace:
+		case config.Workspace:
 		default:
 			return false, e.edit(s)
 		}
 	case "h", "left":
 		switch s.Kind {
-		case Choice, Preset:
+		case config.Choice, config.Preset:
 			e.apply(s, cycle(s.Choices, e.values[s.Key], -1))
-		case Bool:
+		case config.Bool:
 			e.apply(s, map[string]string{"on": "off", "off": "on"}[e.values[s.Key]])
 		}
 	case "e":
-		if s.Kind < Workspace {
+		if s.Kind < config.Workspace {
 			return false, e.edit(s)
 		}
 	case "r":
-		if s.Kind >= Workspace {
+		if s.Kind >= config.Workspace {
 			break
 		}
-		if err := Reset(s); err != nil {
+		if err := config.Reset(s); err != nil {
 			e.flash, e.flashBad = err.Error(), true
 			break
 		}
@@ -163,22 +164,22 @@ func (e *Editor) HandleKey(msg tea.KeyMsg) (quit bool, cmd tea.Cmd) {
 	return false, nil
 }
 
-func (e *Editor) edit(s Setting) tea.Cmd {
+func (e *Editor) edit(s config.Setting) tea.Cmd {
 	e.editing = true
 	e.input.SetValue(e.values[s.Key])
 	e.input.CursorEnd()
 	return e.input.Focus()
 }
 
-func (e *Editor) apply(s Setting, value string) {
+func (e *Editor) apply(s config.Setting, value string) {
 	old := e.values[s.Key]
-	v, err := Set(s, value)
+	v, err := config.Set(s, value)
 	if err != nil {
 		e.flash, e.flashBad = err.Error(), true
 		return
 	}
 	e.values[s.Key] = v
-	e.flash, e.flashBad = "saved · "+s.Label+" = "+Display(v), false
+	e.flash, e.flashBad = "saved · "+s.Label+" = "+config.Display(v), false
 	e.afterChange(s, old)
 }
 
@@ -202,9 +203,9 @@ func (e *Editor) removeWorkspace(dir string) {
 	e.Refresh()
 }
 
-func (e *Editor) afterChange(s Setting, old string) {
+func (e *Editor) afterChange(s config.Setting, old string) {
 	if s.Reload {
-		if err := ReloadKeys(old); err == nil {
+		if err := config.ReloadKeys(old); err == nil {
 			e.flash += " · key rebound"
 		}
 	}
@@ -236,14 +237,14 @@ func (e *Editor) Body(theme sidebar.Theme, labelW int, showValues bool) (lines [
 			continue
 		}
 		v := e.values[s.Key]
-		val := fg(theme.TextPrimary).Render(Display(v))
+		val := fg(theme.TextPrimary).Render(config.Display(v))
 		switch s.Kind {
-		case Workspace, AddWorkspace:
+		case config.Workspace, config.AddWorkspace:
 			val = ""
-		case Bool:
+		case config.Bool:
 			val = fg(map[string]lipgloss.Color{"on": theme.StatusRunning, "off": theme.TextDim}[v]).Bold(true).Render(map[string]string{"on": "● on", "off": "○ off"}[v])
-		case Choice, Preset:
-			val = dim.Render("‹ ") + fg(theme.TextPrimary).Bold(true).Render(Display(v)) + dim.Render(" ›")
+		case config.Choice, config.Preset:
+			val = dim.Render("‹ ") + fg(theme.TextPrimary).Bold(true).Render(config.Display(v)) + dim.Render(" ›")
 		}
 		if i == e.cursor && e.editing {
 			val = e.input.View()

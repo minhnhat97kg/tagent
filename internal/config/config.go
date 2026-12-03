@@ -103,8 +103,8 @@ var Advanced = []Setting{
 	{Key: "@agent_action_key", Group: "Keys", Label: "Quick action (prefix +)", Kind: Text, Default: "a", Reload: true},
 }
 
-// all is every known setting, shown first.
-func all() []Setting { return append(append([]Setting{}, Settings...), Advanced...) }
+// All is every known setting, shown first.
+func All() []Setting { return append(append([]Setting{}, Settings...), Advanced...) }
 
 // Find returns the setting for key: the full option (@agent_avatar), or
 // without the "@", "@agent_" or "@sidebar_" prefix (agent_avatar, avatar).
@@ -113,7 +113,7 @@ func Find(key string) (Setting, bool) {
 	if key == "default_agent" {
 		key = "agent-sidebar-default-agent"
 	}
-	for _, s := range all() {
+	for _, s := range All() {
 		k := strings.TrimPrefix(s.Key, "@")
 		if k == key || "agent_"+key == k || "sidebar_"+key == k {
 			return s, true
@@ -235,7 +235,7 @@ func Seed() (bool, error) {
 		return false, nil
 	}
 	lines := strings.Split(strings.TrimRight(fileHeader, "\n"), "\n")
-	for _, s := range all() {
+	for _, s := range All() {
 		if s.Default != "" {
 			lines = append(lines, fmt.Sprintf("set -g %s %s", s.Key, quote(s.Default)))
 		}
@@ -244,4 +244,30 @@ func Seed() (bool, error) {
 		return false, err
 	}
 	return true, os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+}
+
+// Display is a value as shown to the user (an em dash when empty).
+func Display(v string) string {
+	if v == "" {
+		return "—"
+	}
+	return v
+}
+
+// ReloadKeys re-runs the plugin so key bindings pick up new keys, after
+// unbinding the old one.
+func ReloadKeys(oldKey string) error {
+	if oldKey != "" {
+		tmux.RunTmux("unbind", oldKey)
+	}
+	bin, ok := tmux.GetOption("@agent_sidebar_bin")
+	if !ok {
+		return fmt.Errorf("plugin not loaded")
+	}
+	entry := filepath.Join(filepath.Dir(filepath.Dir(bin)), "assets", "tagent.tmux")
+	if _, err := os.Stat(entry); err != nil {
+		return err
+	}
+	_, err := tmux.RunTmuxCapture("run-shell", entry)
+	return err
 }

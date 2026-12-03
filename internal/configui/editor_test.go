@@ -1,7 +1,8 @@
-package config
+package configui
 
 import (
 	"slices"
+	"tagent/internal/config"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -24,7 +25,7 @@ func TestEditorWorkspaces(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
 	e := NewEditor()
-	n := len(Settings)
+	n := len(config.Settings)
 	if e.Len() != n+1 {
 		t.Fatalf("no workspaces: %d rows, want %d", e.Len(), n+1)
 	}
@@ -45,12 +46,12 @@ func TestEditorWorkspaces(t *testing.T) {
 	if msg, bad := e.Flash(); bad || e.Len() != n+2 || !slices.Contains(board.Workspaces(), dir) {
 		t.Fatalf("add: flash %q bad=%v rows=%d", msg, bad, e.Len())
 	}
-	if e.Selected().Kind != AddWorkspace {
+	if e.Selected().Kind != config.AddWorkspace {
 		t.Fatal("cursor should stay on the add row after adding")
 	}
 
 	e.HandleKey(tea.KeyMsg{Type: tea.KeyUp})
-	if e.Selected().Kind != Workspace || e.Selected().Key != dir {
+	if e.Selected().Kind != config.Workspace || e.Selected().Key != dir {
 		t.Fatalf("selected %+v, want the workspace", e.Selected())
 	}
 	keys(e, "e")
@@ -62,7 +63,7 @@ func TestEditorWorkspaces(t *testing.T) {
 	if slices.Contains(board.Workspaces(), dir) || e.Len() != n+1 {
 		t.Fatalf("remove: rows=%d", e.Len())
 	}
-	if e.cursor >= e.Len() || e.Selected().Kind != AddWorkspace {
+	if e.cursor >= e.Len() || e.Selected().Kind != config.AddWorkspace {
 		t.Fatalf("cursor after removing the last workspace: %d of %d", e.cursor, e.Len())
 	}
 }

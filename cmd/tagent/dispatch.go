@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"tagent/internal/configui"
 
 	"tagent/internal/board"
 	"tagent/internal/config"
@@ -141,7 +142,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "chat":
 		return cmdChat(rest, stdout, stderr)
 	case "config":
-		return config.Dispatch(rest, stdout, stderr)
+		return configui.Dispatch(rest, stdout, stderr)
 	case "roles", "agents":
 		if cmd == "agents" && len(rest) > 0 && rest[0] == "migrate" {
 			return cmdAgentsMigrate(rest[1:], stdout, stderr)

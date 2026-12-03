@@ -1,10 +1,10 @@
-package config
+package configui
 
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
+	"tagent/internal/config"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -134,7 +134,7 @@ func (m uiModel) View() string {
 			tabs = append(tabs, dim.Render(" "+n+" "))
 		}
 	}
-	lines := []string{title + "  " + strings.Join(tabs, " ") + dim.Render("  "+ConfigFile()), ""}
+	lines := []string{title + "  " + strings.Join(tabs, " ") + dim.Render("  "+config.ConfigFile()), ""}
 
 	var body []string
 	selLine := 0
@@ -224,7 +224,7 @@ func (m uiModel) boardBody(dim, accent lipgloss.Style) ([]string, int) {
 			}
 			lines = append(lines, accent.Render(group))
 		}
-		bar, val := "  ", Display(f.Value)
+		bar, val := "  ", config.Display(f.Value)
 		if i == cur {
 			bar, sel = accent.Render("▌ "), len(lines)
 			if m.bedit {
@@ -242,24 +242,6 @@ func (m uiModel) boardBody(dim, accent lipgloss.Style) ([]string, int) {
 	return lines, sel
 }
 
-// ReloadKeys re-runs the plugin so key bindings pick up new keys, after
-// unbinding the old one.
-func ReloadKeys(oldKey string) error {
-	if oldKey != "" {
-		tmux.RunTmux("unbind", oldKey)
-	}
-	bin, ok := tmux.GetOption("@agent_sidebar_bin")
-	if !ok {
-		return fmt.Errorf("plugin not loaded")
-	}
-	entry := filepath.Join(filepath.Dir(filepath.Dir(bin)), "assets", "tagent.tmux")
-	if _, err := os.Stat(entry); err != nil {
-		return err
-	}
-	_, err := tmux.RunTmuxCapture("run-shell", entry)
-	return err
-}
-
 func cycle(choices []string, cur string, step int) string {
 	for i, c := range choices {
 		if c == cur {
@@ -267,12 +249,4 @@ func cycle(choices []string, cur string, step int) string {
 		}
 	}
 	return choices[0]
-}
-
-// Display is a value as shown to the user (an em dash when empty).
-func Display(v string) string {
-	if v == "" {
-		return "—"
-	}
-	return v
 }

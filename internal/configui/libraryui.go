@@ -1,4 +1,4 @@
-package config
+package configui
 
 import (
 	"fmt"

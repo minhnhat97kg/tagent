@@ -1,4 +1,4 @@
-package config
+package configui
 
 import (
 	"crypto/sha256"
@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"tagent/internal/config"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -185,6 +186,6 @@ func (m uiModel) boardApply(f boardField, value string) uiModel {
 		m.ed.SetFlash("not saved: "+err.Error(), true)
 		return m
 	}
-	m.ed.SetFlash("saved · "+strings.Join(f.Path, ".")+" = "+Display(value), false)
+	m.ed.SetFlash("saved · "+strings.Join(f.Path, ".")+" = "+config.Display(value), false)
 	return m
 }

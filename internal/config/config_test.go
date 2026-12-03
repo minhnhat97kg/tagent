@@ -63,13 +63,6 @@ func TestSetPersistsAndReset(t *testing.T) {
 	}
 }
 
-func TestCycle(t *testing.T) {
-	c := []string{"a", "b", "c"}
-	if cycle(c, "c", 1) != "a" || cycle(c, "a", -1) != "c" || cycle(c, "zzz", 1) != "a" {
-		t.Error("cycle wraps both ways and starts over on unknown values")
-	}
-}
-
 func TestFindShortNames(t *testing.T) {
 	for _, k := range []string{"@agent_avatar", "agent_avatar", "avatar"} {
 		if s, ok := Find(k); !ok || s.Key != "@agent_avatar" {
