@@ -160,7 +160,7 @@ const hush = () => { speechSynthesis.cancel(); audio?.stop() }
 // browsers only let audio start after a click or key press in this frame; resume on each one
 const actx = new AudioContext()
 if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web Audio is silent in silent mode otherwise
-for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => actx.resume())
+for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS addEventListener(ev, () => actx.resume())
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#~|]|^>/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
 // chunks: sentences, and the comma parts of long ones
@@ -180,7 +180,8 @@ function say(text) {
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent()
-    if (actx.state === "running") {
+    if (actx.state !== "running") st("chạm vào khung này để bật tiếng")
+    else {
       try {
         const buf = await actx.decodeAudioData(Uint8Array.from(atob(await wav), c => c.charCodeAt(0)).buffer)
         const a = actx.createBufferSource()
@@ -228,7 +229,7 @@ async function poll() {
     // the first read only skips history: an existing agent's old replies are not spoken again
     if (primed) items.filter(i => i.role === "assistant" && i.text).forEach(i => sentences(i.text).forEach(say)) // one request per sentence: speech starts sooner
     primed = true
-    st(`agent ${agentPane} · ${r.status}`)
+    st(`agent ${agentPane} · ${r.status}${actx.state === "running" ? "" : " · chạm vào khung để bật tiếng"}`)
   } catch (e) {
     st("lỗi: " + e.message)
     // the agent's pane is gone (closed/killed): find or create it again
