@@ -48,7 +48,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true, alp
 renderer.setPixelRatio(devicePixelRatio)
 const scene = new THREE.Scene()
 const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
-cam.position.set(0, 1.35, 1.9)
+cam.position.set(0, 1.35, 1.1)
 scene.add(new THREE.DirectionalLight(0xffffff, Math.PI), new THREE.AmbientLight(0xffffff, 0.6))
 let vrm = null, mouth = {}, speaking = false, nextBlink = 2, blink = 0
 const resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix() }
@@ -63,7 +63,7 @@ function loadVRM(url) {
     vrm = m; scene.add(m.scene)
     const h = m.humanoid
     const head = h.getNormalizedBoneNode("head")?.getWorldPosition(new THREE.Vector3())
-    if (head) { cam.position.y = head.y - 0.05; cam.lookAt(0, head.y - 0.1, 0) }
+    if (head) { cam.position.y = head.y; cam.lookAt(0, head.y - 0.02, 0) }
     st(agentPane ? `agent ${agentPane}` : "avatar sẵn sàng")
   }, undefined, e => st("không tải được VRM: " + (e.message || e)))
 }
@@ -76,11 +76,8 @@ const eyes = new THREE.Object3D(); scene.add(eyes)
 const GESTURES = {
   nod:     [1.2, (add, w, p) => add("head", Math.sin(p * Math.PI * 4) * 0.18 * w, 0, 0)],
   tilt:    [2.5, (add, w) => add("head", 0, 0, 0.22 * w)],
-  wave:    [2.8, (add, w, p) => { add("rightUpperArm", 0, 0, -0.5 * w); add("rightLowerArm", 0, 0, (-2 + Math.sin(p * Math.PI * 8) * 0.35) * w) }],
-  stretch: [3,   (add, w) => { add("leftUpperArm", 0, 0, 0.5 * w); add("rightUpperArm", 0, 0, -0.5 * w); add("spine", -0.08 * w, 0, 0) }],
-  sway:    [4,   (add, w, p) => add("spine", 0, Math.sin(p * Math.PI * 2) * 0.15 * w, Math.sin(p * Math.PI * 4) * 0.04 * w)],
 }
-const BONES = ["head", "neck", "spine", "leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm"]
+const BONES = ["head", "neck", "leftUpperArm", "rightUpperArm"]
 function animate(dt, t) {
   const s = vrm.meta.metaVersion === "0" ? -1 : 1 // VRM0 x/z axes are mirrored
   const pose = Object.fromEntries(BONES.map(b => [b, [0, 0, 0]]))
@@ -100,7 +97,7 @@ function animate(dt, t) {
   if (vrm.lookAt) vrm.lookAt.target = eyes
   nextGesture -= dt
   if (!gesture && nextGesture < 0) {
-    const names = speaking ? ["nod", "tilt"] : Object.keys(GESTURES)
+    const names = Object.keys(GESTURES)
     gesture = GESTURES[names[Math.floor(Math.random() * names.length)]]; gestureT = 0
   }
   if (gesture) {
