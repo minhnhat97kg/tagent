@@ -23,3 +23,16 @@ func TestParseSystemOutputs(t *testing.T) {
 		t.Fatal("thermal")
 	}
 }
+
+func TestParseMacmonTemps(t *testing.T) {
+	cpu, gpu := parseMacmonTemps(`{"temp":{"cpu_temp_avg":70.184067,"gpu_temp_avg":63.166531}}`)
+	if cpu == nil || gpu == nil || *cpu != 70.2 || *gpu != 63.2 {
+		t.Fatal(cpu, gpu)
+	}
+	if cpu, gpu := parseMacmonTemps(`{"temp":{}}`); cpu != nil || gpu != nil {
+		t.Fatal("missing temps must be nil")
+	}
+	if cpu, _ := parseMacmonTemps("not json"); cpu != nil {
+		t.Fatal("bad json must be nil")
+	}
+}

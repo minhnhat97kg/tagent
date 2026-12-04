@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -16,7 +17,7 @@ import (
 )
 
 // GET /api/system: this Mac's RAM, CPU, disk and thermal state from built-in macOS commands (no root, no installs).
-// CPU temperature needs root or a third-party tool on Apple Silicon, so tempC is always null. thermal is the
+// CPU and GPU temperature come from macmon (sudoless, Homebrew) when it is installed, else null. thermal is the
 // pmset thermal state, a labeled substitute.
 
 type sysUsage struct {
@@ -32,8 +33,9 @@ type sysStats struct {
 		Percent float64 `json:"percent"`
 		Cores   int     `json:"cores"`
 	} `json:"cpu"`
-	TempC   *float64 `json:"tempC"`
-	Thermal string   `json:"thermal"`
+	TempC    *float64 `json:"tempC"`
+	GPUTempC *float64 `json:"gpuTempC"`
+	Thermal  string   `json:"thermal"`
 }
 
 var (
@@ -177,7 +179,44 @@ func collectSystem() (sysStats, error) {
 	if pm, err := runCmd("pmset", "-g", "therm"); err == nil {
 		st.Thermal = parseThermal(pm)
 	}
+	st.TempC, st.GPUTempC = macmonTemps()
 	return st, nil
+}
+
+// macmonTemps reads CPU and GPU temperature (°C) from macmon; nil when it is absent or fails.
+// The server PATH may lack Homebrew, so /opt/homebrew/bin is the fallback.
+func macmonTemps() (*float64, *float64) {
+	bin := "macmon"
+	if _, err := exec.LookPath(bin); err != nil {
+		bin = "/opt/homebrew/bin/macmon"
+	}
+	out, err := runCmd(bin, "pipe", "-s", "1")
+	if err != nil {
+		return nil, nil
+	}
+	return parseMacmonTemps(out)
+}
+
+// parseMacmonTemps reads temp.cpu_temp_avg and temp.gpu_temp_avg from one `macmon pipe` JSON line.
+func parseMacmonTemps(out string) (*float64, *float64) {
+	var m struct {
+		Temp struct {
+			CPU *float64 `json:"cpu_temp_avg"`
+			GPU *float64 `json:"gpu_temp_avg"`
+		} `json:"temp"`
+	}
+	if json.Unmarshal([]byte(out), &m) != nil {
+		return nil, nil
+	}
+	return roundPtr(m.Temp.CPU), roundPtr(m.Temp.GPU)
+}
+
+func roundPtr(p *float64) *float64 {
+	if p == nil {
+		return nil
+	}
+	v := round1(*p)
+	return &v
 }
 
 // The panel polls every few seconds; a short cache keeps several panes or tabs from each running top.
