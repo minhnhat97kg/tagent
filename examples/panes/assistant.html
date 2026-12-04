@@ -61,17 +61,58 @@ function loadVRM(url) {
     VRMUtils.rotateVRM0(m) // VRM0 faces -z; no-op for VRM1
     if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene) }
     vrm = m; scene.add(m.scene)
-    // arms down: the default pose is a T-pose
     const h = m.humanoid
-    const down = m.meta.metaVersion === "0" ? -1.2 : 1.2 // VRM0 bone axes are mirrored
-    h.getNormalizedBoneNode("leftUpperArm")?.rotation.set(0, 0, -down)
-    h.getNormalizedBoneNode("rightUpperArm")?.rotation.set(0, 0, down)
     const head = h.getNormalizedBoneNode("head")?.getWorldPosition(new THREE.Vector3())
     if (head) { cam.position.y = head.y - 0.05; cam.lookAt(0, head.y - 0.1, 0) }
     st(agentPane ? `agent ${agentPane}` : "avatar sẵn sàng")
   }, undefined, e => st("không tải được VRM: " + (e.message || e)))
 }
 const clock = new THREE.Clock()
+
+// idle life: glance around, and now and then play a gesture
+let look = { x: 0, y: 0 }, lookNow = { x: 0, y: 0 }, nextLook = 1, gesture = null, gestureT = 0, nextGesture = 4
+const eyes = new THREE.Object3D(); scene.add(eyes)
+// each gesture: seconds, and bone rotations to add at weight w (0→1→0). VRM1 axes
+const GESTURES = {
+  nod:     [1.2, (add, w, p) => add("head", Math.sin(p * Math.PI * 4) * 0.18 * w, 0, 0)],
+  tilt:    [2.5, (add, w) => add("head", 0, 0, 0.22 * w)],
+  wave:    [2.8, (add, w, p) => { add("rightUpperArm", 0, 0, -0.5 * w); add("rightLowerArm", 0, 0, (-2 + Math.sin(p * Math.PI * 8) * 0.35) * w) }],
+  stretch: [3,   (add, w) => { add("leftUpperArm", 0, 0, 0.5 * w); add("rightUpperArm", 0, 0, -0.5 * w); add("spine", -0.08 * w, 0, 0) }],
+  sway:    [4,   (add, w, p) => add("spine", 0, Math.sin(p * Math.PI * 2) * 0.15 * w, Math.sin(p * Math.PI * 4) * 0.04 * w)],
+}
+const BONES = ["head", "neck", "spine", "leftUpperArm", "rightUpperArm", "leftLowerArm", "rightLowerArm"]
+function animate(dt, t) {
+  const s = vrm.meta.metaVersion === "0" ? -1 : 1 // VRM0 x/z axes are mirrored
+  const pose = Object.fromEntries(BONES.map(b => [b, [0, 0, 0]]))
+  pose.leftUpperArm[2] = -1.2; pose.rightUpperArm[2] = 1.2 // arms down from the T-pose
+  const add = (b, x, y, z) => { pose[b][0] += x; pose[b][1] += y; pose[b][2] += z }
+  nextLook -= dt
+  if (nextLook < 0) {
+    const away = !speaking && Math.random() < 0.65
+    look = away ? { x: (Math.random() - 0.5) * 1.1, y: (Math.random() - 0.5) * 0.3 } : { x: 0, y: 0 }
+    nextLook = 1.2 + Math.random() * 2.5
+  }
+  if (speaking) look = { x: 0, y: 0 }
+  const k = Math.min(1, dt * 3)
+  lookNow.x += (look.x - lookNow.x) * k; lookNow.y += (look.y - lookNow.y) * k
+  add("neck", -lookNow.y * 0.3, lookNow.x * 0.3, 0); add("head", -lookNow.y * 0.4, lookNow.x * 0.4, 0)
+  eyes.position.set(lookNow.x * 2, cam.position.y + lookNow.y, cam.position.z)
+  if (vrm.lookAt) vrm.lookAt.target = eyes
+  nextGesture -= dt
+  if (!gesture && nextGesture < 0) {
+    const names = speaking ? ["nod", "tilt"] : Object.keys(GESTURES)
+    gesture = GESTURES[names[Math.floor(Math.random() * names.length)]]; gestureT = 0
+  }
+  if (gesture) {
+    const [len, fn] = gesture, p = (gestureT += dt) / len
+    if (p >= 1) { gesture = null; nextGesture = speaking ? 1 + Math.random() * 2 : 4 + Math.random() * 6 }
+    else fn(add, THREE.MathUtils.smoothstep(Math.min(p, 1 - p), 0, 0.25), p)
+  }
+  for (const b of BONES) {
+    const [x, y, z] = pose[b]
+    vrm.humanoid.getNormalizedBoneNode(b)?.rotation.set(x * s, y, z * s)
+  }
+}
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta(), t = clock.elapsedTime
   if (vrm) {
@@ -88,6 +129,7 @@ renderer.setAnimationLoop(() => {
     }
     ex.setValue("happy", speaking ? 0.25 : 0)
     vrm.scene.position.y = Math.sin(t * 1.6) * 0.003 // breathing
+    animate(dt, t)
     vrm.update(dt)
   }
   renderer.render(scene, cam)
@@ -118,14 +160,22 @@ const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").r
 function say(text) {
   text = clean(text); if (!text) return
   $("sub").textContent = text
-  if (muted || !("speechSynthesis" in window)) return
+  const syl = visemes(text)
   q = q.then(() => new Promise(res => {
+    const syl = visemes(text)
+    let timer
+    const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true }
+    const end = () => { clearTimeout(timer); speaking = false; res() }
+    // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
+    const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
+    if (muted || !("speechSynthesis" in window)) return silent()
     const u = new SpeechSynthesisUtterance(text)
     u.lang = "vi-VN"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith("vi")) || null
-    const syl = visemes(text)
-    u.onstart = () => { line = syl; lineT = 0; speaking = true }
+    u.onstart = start
     u.onboundary = e => { const s = syl.findLast(s => s.at <= e.charIndex); if (s) lineT = s.t }
-    u.onend = u.onerror = () => { speaking = false; res() }
+    u.onend = end
+    u.onerror = () => speaking ? end() : silent()
+    timer = setTimeout(() => { speechSynthesis.cancel(); silent() }, 1500)
     speechSynthesis.speak(u)
   }))
 }
