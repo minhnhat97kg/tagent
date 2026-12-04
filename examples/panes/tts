@@ -12,7 +12,8 @@ from supertonic import TTS
 text = sys.stdin.read()
 with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(sys.stderr):  # stdout is for the WAV only
     tts = TTS(auto_download=True)
-    wav, _ = tts.synthesize(text, voice_style=tts.get_voice_style(voice_name="F1"), lang="en")
+    wav, _ = tts.synthesize(text, voice_style=tts.get_voice_style(voice_name="F1"), lang="en",
+                            speed=0.8 if "<sigh>" in text else 1.05)  # no sad voice in the model: slow down
     f = pathlib.Path(d) / "a.wav"
     tts.save_audio(wav, str(f))
     data = f.read_bytes()
