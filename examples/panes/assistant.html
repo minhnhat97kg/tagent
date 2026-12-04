@@ -194,7 +194,7 @@ function say(text) {
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent()
-    if (actx.state !== "running") st("chạm vào khung này để bật tiếng")
+    if (actx.state !== "running") note("say while " + actx.state), st("chạm vào khung này để bật tiếng")
     else {
       try {
         const buf = await actx.decodeAudioData(Uint8Array.from(atob(await wav), c => c.charCodeAt(0)).buffer)
@@ -202,8 +202,10 @@ function say(text) {
         a.buffer = buf; a.connect(actx.destination); a.onended = end
         // stretch the estimated mouth timeline over the real audio length
         rate = ((syl.at(-1)?.t || 0) + SYL) / buf.duration
+        note(`play ${buf.duration.toFixed(1)}s peak ${buf.getChannelData(0).reduce((m, x) => Math.max(m, Math.abs(x)), 0).toFixed(2)} ${actx.state} session ${navigator.audioSession?.type}`)
+        a.onended = () => { note(`ended at ${actx.currentTime.toFixed(1)} ${actx.state}`); end() }
         audio = a; start(); return a.start()
-      } catch (e) { audio = null; st("giọng từ máy chủ lỗi: " + e.message) } // fall back to the browser voice
+      } catch (e) { audio = null; note("play error: " + e.message); st("giọng từ máy chủ lỗi: " + e.message) } // fall back to the browser voice
     }
     const u = new SpeechSynthesisUtterance(spoken)
     u.lang = VIET.test(text.normalize("NFC")) ? "vi-VN" : "en-US"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null
