@@ -21,7 +21,9 @@ export function TasksPanel({ proj, dir, reload, className, openId, onOpen }: { p
   const [kind, setKind] = useState("") // the new ticket's type: a workflow name, or none
   const [showDone, setShowDone] = useState(false)
   const order = (t: Task) => { const i = statuses.findIndex(s => s.id === t.status); return i < 0 ? statuses.length : i }
-  const sorted = [...tasks].sort((a, b) => order(a) - order(b) || (b.updated || "").localeCompare(a.updated || ""))
+  // Running first, then blocked, then pending (todo), then done/closed; within a group by board column, newest first.
+  const group = (t: Task) => t.status === "done" || t.status === "closed" ? 3 : t.status === "todo" ? 2 : t.status === "blocked" ? 1 : 0
+  const sorted = [...tasks].sort((a, b) => group(a) - group(b) || order(a) - order(b) || (b.updated || "").localeCompare(a.updated || ""))
   const finished = (t: Task) => t.status === "done" || t.status === "closed"
   const done = sorted.filter(finished)
   // Fewer than 10 open tickets: the most recently updated done ones fill the list up to 10.
