@@ -209,6 +209,9 @@ func TestExtLive2DServesOnlyTheModelFolder(t *testing.T) {
 	if w := extReq(h, "GET", "/ext/live2d/Amika/m.json", "", false); w.Code != 200 || w.Body.String() != "{}" || w.Header().Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("model file: %d %q", w.Code, w.Body.String())
 	}
+	if w := extReq(h, "GET", "/ext/live2d/Missing/x.json", "", false); w.Code != 404 || w.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Errorf("404 without CORS: %d", w.Code)
+	}
 	for _, p := range []string{"/ext/live2d/", "/ext/live2d/Amika", "/ext/live2d/../secret.txt", "/ext/live2d/%2e%2e/secret.txt", "/ext/live2d/Amika/%2e%2e/%2e%2e/secret.txt"} {
 		if w := extReq(h, "GET", p, "", false); w.Code == 200 {
 			t.Errorf("%s served: %d %q", p, w.Code, w.Body.String())

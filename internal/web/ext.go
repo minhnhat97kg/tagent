@@ -104,6 +104,7 @@ func live2dDir() string {
 // extLive2D is GET /ext/live2d/{path}: one file of the model folder, read-only, no listings. No auth, like sdk.js: a
 // sandboxed pane's subresource request carries no cookie, and the folder holds only the model the user installed.
 func (s *server) extLive2D(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*") // also on 404: a CORS-less error reads in the pane as "Failed to fetch"
 	name := r.PathValue("path")
 	dir := live2dDir()
 	if dir == "" || !fs.ValidPath(name) || name == "." {
@@ -115,7 +116,6 @@ func (s *server) extLive2D(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Access-Control-Allow-Origin", "*") // the pane's origin is opaque (sandboxed), so its fetches are cross-origin
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeFileFS(w, r, fsys, name)
 }

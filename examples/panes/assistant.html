@@ -45,7 +45,8 @@ const DEFAULT_VRM = "https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/vroid
 const PERSONA = `Bạn là trợ lý giọng nói của tôi, hiển thị bằng avatar 3D. Mọi câu trả lời của bạn được đọc to bằng giọng nói, nên: nói tiếng Việt (trừ khi tôi yêu cầu tiếng khác), tối đa 2 câu ngắn, và luôn thể hiện cảm xúc hợp ngữ cảnh: chèn thẻ <laugh> khi vui, <sigh> khi buồn hay tiếc, <breath> khi ngập ngừng, văn nói tự nhiên, không markdown, không code block, không danh sách. Tôi sẽ giao việc cho bạn: nếu là việc cần làm lâu, hãy tạo task bằng tool task_add của tagent (nếu có) rồi xác nhận ngắn gọn. Luôn giao việc cần làm (sửa code, chạy lệnh, tra cứu) cho subagent model haiku chạy nền; bạn trả lời ngay một câu kiểu đang làm, và khi subagent xong thì báo kết quả một câu, để tôi không phải đợi. Khi xong, báo kết quả bằng một câu. Bây giờ hãy chào tôi một câu.`
 const $ = id => document.getElementById(id)
 addEventListener("error", e => st("lỗi: " + e.message)); addEventListener("unhandledrejection", e => st("lỗi: " + (e.reason?.message || e.reason)))
-const st = t => { $("st").textContent = t }
+let l2dNote = "" // Live2D's state, kept on the status line: the agent's poll rewrites that line every 1.5 s
+const st = t => { $("st").textContent = t + l2dNote }
 const api = tagent.api
 
 // ---- avatar ----
@@ -238,9 +239,18 @@ const CUE_GROUP = { laugh: "Laugh", sigh: "Sigh", breath: "Breath" } // motion g
 const CUE_FACE = { laugh: "Mouth_Happy", sigh: "Mouth_slightsad" }   // expression while the sentence is spoken
 const showL2D = on => { l2dOn = on; $("gl").hidden = on; $("l2d").hidden = !on }
 const loadScript = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("không tải được " + src)); document.head.append(s) })
-async function loadLive2D() {
-  const json = await (await fetch(L2D_DIR + "AmikaV4.model3.json")).json()
-  const banks = (await (await fetch(L2D_DIR + "banks.json")).json()).banks // the clips OpenAmika plays for each emotion
+// the Live2D state is a note on the status line, set at each step and kept after the agent poll rewrites the line
+const l2dSay = msg => { l2dNote = " · Live2D: " + msg; $("st").textContent = $("st").textContent.replace(/ · Live2D:.*$/s, "") + l2dNote }
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`quá ${ms / 1000}s: ${what}`)), ms))])
+const getOK = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`); return r }
+async function loadLive2D() { // any failure is named on the status line; the VRM stays
+  try { await withTimeout(loadLive2DModel(), 90000, "tải model"); l2dSay("sẵn sàng") }
+  catch (e) { showL2D(false); l2dSay("lỗi: " + (e?.message || e)); console.warn(e) }
+}
+async function loadLive2DModel() {
+  l2dSay("đang tải model…")
+  const json = await (await getOK(L2D_DIR + "AmikaV4.model3.json")).json()
+  const banks = (await (await getOK(L2D_DIR + "banks.json")).json()).banks // the clips OpenAmika plays for each emotion
   const clips = key => (banks[key]?.movements || []).map(m => ({ File: m.name + ".motion3.json" }))
   json.url = L2D_DIR + "AmikaV4.model3.json" // file names in the json resolve against it
   json.FileReferences.Motions = { // the json lists two; the library plays "Idle" by itself while nothing else runs
@@ -249,12 +259,21 @@ async function loadLive2D() {
     Laugh: clips("casual_laughing"), Sigh: clips("casual_sad"),
     Breath: ["breathy1.1", "breathy1111"].map(n => ({ File: n + ".motion3.json" })),
   }
-  if (!window.PIXI?.live2d) for (const src of L2D_LIBS) await loadScript(src)
+  if (!window.PIXI?.live2d) { l2dSay("đang tải thư viện…"); for (const src of L2D_LIBS) await loadScript(src) }
   if (!l2d) {
     l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, key: null }
     addEventListener("resize", () => l2d.fit?.())
   }
   const L = l2d
+  // the textures are 8192 px; a GPU limit below that (older iPads: 4096) fails inside pixi with no message, so check first
+  const gl = document.createElement("canvas").getContext("webgl2") || document.createElement("canvas").getContext("webgl")
+  if (!gl) throw new Error("trình duyệt không có WebGL")
+  const max = gl.getParameter(gl.MAX_TEXTURE_SIZE)
+  for (const t of json.FileReferences.Textures) {
+    const head = new DataView(await (await getOK(L2D_DIR + t)).arrayBuffer(), 0, 24) // PNG header: width, height
+    const px = Math.max(head.getUint32(16), head.getUint32(20))
+    if (px > max) throw new Error(`GPU chỉ nhận texture ${max} px, model cần ${px} px`)
+  }
   const model = await PIXI.live2d.Live2DModel.from(json)
   if (L.model) { L.app.stage.removeChild(L.model); L.model.destroy() }
   L.model = model; L.key = null
@@ -281,7 +300,7 @@ async function loadLive2D() {
       CUE_FACE[key] ? model.expression(CUE_FACE[key]) : model.internalModel.motionManager.expressionManager.resetExpression()
     }
   })
-  showL2D(true); st("Live2D sẵn sàng")
+  showL2D(true)
 }
 $("file").onchange = e => { const f = e.target.files[0]; if (f) { showL2D(false); loadVRM(URL.createObjectURL(f)) } }
 
