@@ -272,6 +272,15 @@ test("a sent message shows its uploaded files instead of their paths", async () 
   expect(screen.getByText("look at these")).toBeTruthy()
 })
 
+test("an agent message shows an uploaded image as a thumbnail", async () => {
+  const dir = "/Users/x/.local/state/tagent/uploads/0123456789abcdef01234567"
+  mocks.api.mockReset().mockResolvedValue(feed({ items: [{ id: "a.0", role: "assistant", text: `here it is\n${dir}/shot.png` }], cursor: "a.0" }))
+  mount()
+  expect((await screen.findByAltText("shot.png")).getAttribute("src")).toBe("/api/uploads/0123456789abcdef01234567/shot.png")
+  expect(screen.queryByText(/uploads\/0123/)).toBeNull()
+  expect(screen.getByText("here it is")).toBeTruthy()
+})
+
 test("@ tags a ticket or a workflow and # tags tickets only", async () => {
   const project = { tasks: [{ id: "25", title: "Agents management", text: "", status: "building" }], workflows: [{ name: "feature", description: "plan, build", jobs: [], error: "" }] } as unknown as Project
   const input = mount(vi.fn(), vi.fn(), project)

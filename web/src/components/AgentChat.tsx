@@ -12,7 +12,7 @@ import { commandMatches } from "@/lib/harnessCommands"
 import { useAppState } from "@/state"
 import { applyMention, filterMentions, mentionItems, mentionQuery, type Mention } from "@/lib/mentions"
 import type { Project } from "@/types"
-import { humanSize, splitAttachments, uploadFile, type Upload } from "@/lib/uploads"
+import { humanSize, splitAttachments, uploadFile, type Attached, type Upload } from "@/lib/uploads"
 
 const MAX_ITEMS = 1000
 const POLL_MS = 1500
@@ -359,12 +359,24 @@ function Stamp({ iso, end }: { iso?: string; end?: boolean }) {
   return t ? <time dateTime={iso} title={new Date(iso!).toLocaleString()} className={cn("mt-0.5 block text-[11px] text-muted-foreground", end ? "text-right" : "ml-[34px] max-sm:ml-0")}>{t}</time> : null
 }
 
+// Attachments: an uploaded image as a thumbnail, any other file as a download card.
+function Attachments({ files }: { files: Attached[] }) {
+  if (!files.length) return null
+  return <span className="mb-1 flex flex-wrap gap-1.5">{files.map(f => f.image
+    ? <a key={f.url} href={f.url} target="_blank" rel="noreferrer"><img src={f.url} alt={f.name} className="max-h-40 max-w-full rounded-lg border object-cover" /></a>
+    : <a key={f.url} href={f.url} download={f.name} className="flex max-w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-xs hover:bg-accent"><FileText className="size-4 shrink-0" /><span className="truncate font-medium">{f.name}</span></a>)}</span>
+}
+
 function Message({ item, onSave }: { item: Item; onSave?: (text: string) => void }) {
-  if (item.role !== "user") return <div className="group/msg">
-    <Bubble who="assistant"><Markup text={item.text ?? ""} /></Bubble>
-    <Stamp iso={item.time} />
-    <SaveToTicket text={item.text ?? ""} onSave={onSave} align="start" />
-  </div>
+  // Uploaded files travel as paths in agent messages too, so both sides show them as thumbnails or file cards.
+  if (item.role !== "user") {
+    const { text, files } = splitAttachments(item.text ?? "")
+    return <div className="group/msg">
+      <Bubble who="assistant"><Attachments files={files} /><Markup text={text} /></Bubble>
+      <Stamp iso={item.time} />
+      <SaveToTicket text={item.text ?? ""} onSave={onSave} align="start" />
+    </div>
+  }
   // The harness's compaction summary arrives as a user message: fold it instead of showing a wall of text.
   if (/^This session is being continued from a previous conversation/.test((item.text ?? "").trim())) return <Fold icon={<ListTodo className="size-3.5 shrink-0" />} title="Conversation summary">
     <Markup text={item.text ?? ""} />
@@ -375,9 +387,7 @@ function Message({ item, onSave }: { item: Item; onSave?: (text: string) => void
   const notes = sys.notes.map((n, i) => <p key={i} className="px-2 py-0.5 text-center text-[11px] text-muted-foreground">{n}</p>)
   if (!text && !files.length) return <>{notes}</>
   return <div className="group/msg">{notes}<Bubble who="user">
-    {!!files.length && <span className="mb-1 flex flex-wrap gap-1.5">{files.map(f => f.image
-      ? <a key={f.url} href={f.url} target="_blank" rel="noreferrer"><img src={f.url} alt={f.name} className="max-h-40 max-w-full rounded-lg border object-cover" /></a>
-      : <a key={f.url} href={f.url} download={f.name} className="flex max-w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-xs hover:bg-accent"><FileText className="size-4 shrink-0" /><span className="truncate font-medium">{f.name}</span></a>)}</span>}
+    <Attachments files={files} />
     {text && <span className="whitespace-pre-wrap">{text}</span>}
   </Bubble>
   <Stamp iso={item.time} end />
