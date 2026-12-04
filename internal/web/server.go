@@ -47,6 +47,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/api/library/{kind}/{name}", s.libraryAPI)
 	mux.HandleFunc("GET /api/project", s.project)
 	mux.HandleFunc("GET /api/overview", s.overview)
+	mux.HandleFunc("GET /api/system", s.system)
 	mux.HandleFunc("GET /api/pane/ws", s.paneWS)
 	mux.HandleFunc("POST /api/pane/input", s.input)
 	mux.HandleFunc("POST /api/pane/send", s.send)
