@@ -191,7 +191,8 @@ func spawnAgent(o spawnOpts) (pane, warn string, err error) {
 	// that harness natively. App-owned instructions arrive in the dispatch prompt.
 	native := o.Remote.Host == "" && o.Container == "" && o.Role != "" && role.Native && role.Harness == roles.Harness(o.Agent) // the host has no local role file
 	roleEnv := ""
-	if roles.Harness(o.Agent) == "codex" && o.Remote.Host == "" && o.Container == "" {
+	hs := roles.SpawnFor(roles.Harness(o.Agent))
+	if hs.RoleHome && o.Remote.Host == "" && o.Container == "" {
 		home, err := codexRoleHome(o, contextRole, codexBase(spec.EnvAssignments()))
 		if err != nil {
 			return "", "", err
@@ -200,39 +201,36 @@ func spawnAgent(o spawnOpts) (pane, warn string, err error) {
 			roleEnv = "env CODEX_HOME=" + setup.ShellQuote(home) + " "
 		}
 	}
-	if native && o.ConfigDir != o.Cwd && (role.Harness == "claude" || role.Harness == "opencode") {
+	if native && o.ConfigDir != o.Cwd && (hs.InlineFlag != "" || hs.InlineEnv != "") {
 		config, e := nativeRoleConfig(role)
 		if e != nil {
 			return "", "", e
 		}
-		switch roles.Harness(o.Agent) {
-		case "claude":
-			args = append(args, "--agents", config)
-		case "opencode":
-			roleEnv = "env OPENCODE_CONFIG_CONTENT=" + setup.ShellQuote(config) + " "
+		if hs.InlineFlag != "" {
+			args = append(args, hs.InlineFlag, config)
+		} else {
+			roleEnv = "env " + hs.InlineEnv + "=" + setup.ShellQuote(config) + " "
 		}
 	}
 	if o.Model != "" {
 		args = append([]string{"--model", o.Model}, args...)
 	}
 	if native {
-		switch roles.Harness(o.Agent) {
-		case "claude":
-			args = append(args, "--agent", o.Role)
-		case "opencode":
-			args = append([]string{"mini", "--agent", o.Role}, args...)
-		case "codex":
+		if hs.DeveloperInstr {
 			// Codex has no standalone --agent flag; pass the repo agent's developer instructions.
 			args = append(args, "-c", "developer_instructions="+strconv.Quote(role.Instructions))
+		} else if hs.NativeFirst {
+			args = append(append(append([]string(nil), hs.NativeRole...), o.Role), args...)
+		} else if len(hs.NativeRole) > 0 {
+			args = append(append(args, hs.NativeRole...), o.Role)
 		}
 	} else if text := strings.TrimSpace(role.Instructions); o.Role != "" && text != "" && !o.PromptHasRole {
 		// App-owned instructions (.tasks/agents/<role>.md): no dispatch prompt
 		// carries them here (`new`, ask, fanout, chat), so hand them to the harness.
 		// ponytail: opencode/gemini/copilot/amp have no such flag; they still get them only via dispatch.
-		switch roles.Harness(o.Agent) {
-		case "claude", "pi":
-			args = append(args, "--append-system-prompt", "Your role is "+o.Role+". Follow these instructions:\n\n"+text)
-		case "codex":
+		if hs.SystemPrompt != "" {
+			args = append(args, hs.SystemPrompt, "Your role is "+o.Role+". Follow these instructions:\n\n"+text)
+		} else if hs.DeveloperInstr {
 			args = append(args, "-c", "developer_instructions="+strconv.Quote(text))
 		}
 	}

@@ -46,7 +46,24 @@ type HarnessSpec struct {
 	// level itself (nil: no effort flag). Install is how `tagent install` wires it.
 	Quota      string      `yaml:"-"`
 	EffortArgs []string    `yaml:"-"`
+	Spawn      SpawnSpec   `yaml:"-"`
 	Install    InstallSpec `yaml:"-"`
+}
+
+// SpawnSpec is how spawnAgent launches a harness with a role. A zero field means
+// the harness has no such flag. Only code sets it.
+type SpawnSpec struct {
+	NativeRole     []string // argv that loads a native role; the role name follows it
+	NativeFirst    bool     // NativeRole goes before the other args (opencode), else after them (claude)
+	InlineFlag     string   // flag that passes every role definition inline ("--agents")
+	InlineEnv      string   // env var that does the same instead (opencode)
+	SystemPrompt   string   // flag that passes app-owned instructions ("--append-system-prompt")
+	DeveloperInstr bool     // instructions go as codex developer_instructions (-c)
+	RoleHome       bool     // the role's CODEX_HOME applies, and the harness takes no flags (codex)
+	SkillFlag      string   // flag per library skill ("--skill")
+	NoSkills       string   // flag that turns the harness's own skills off, first ("--no-skills")
+	SkillPlugin    bool     // library skills go in a plugin dir (claude)
+	Chat           bool     // chat can type context into this harness
 }
 
 // InstallSpec is how `tagent install` wires a harness into its config. Paths are
@@ -56,12 +73,16 @@ type InstallSpec struct {
 	Hooks   string   // JSON hooks file
 	Skills  string   // skills root (<root>/tagent/SKILL.md)
 	File    string   // extension/plugin file to write ("" none)
+	Plugin  string   // what File holds: "opencode" or "pi" (install builds it; "" none)
 	Legacy  []string // files older installs wrote; removed on install and uninstall
 	Instr   string   // global instructions file for a marked block
 	Note    string   // shown after install
 	MCP     MCPReg   // how to register the `tagent mcp` server
 	Rtk     RtkWiring
 	RtkSkip string // why rtk does not wire this harness ("" when it does)
+	// CodeMode is set for a harness whose global settings carry the Code Mode
+	// toggle that install turns on and uninstall turns off.
+	CodeMode bool
 }
 
 // MCPReg registers `tagent mcp` with a harness: through its own CLI (CLI != "")
@@ -71,16 +92,19 @@ type MCPReg struct {
 	Add   []string // extra args before the server name
 	File  string   // JSON config (relative to $HOME)
 	Key   string   // map of servers in that file
-	Shape string   // entry shape: "" = {command,args}, "opencode", "copilot"
+	Shape string   // entry shape: "" = {command,args}, "command-array" (command is a list), "copilot"
 }
 
 // RtkWiring is the `rtk init` flags for a harness. Check is a file (relative to
 // $HOME) that shows the harness is already wired when it contains Needle. Zero
-// Args means rtk does not wire the harness.
+// Args means rtk does not wire the harness. Plugin is a file rtk writes for this
+// harness alone: unwiring removes it, because `rtk init --uninstall` would also
+// strip the other harnesses' wiring.
 type RtkWiring struct {
 	Args   []string
 	Check  string
 	Needle string
+	Plugin string
 }
 
 // RtkOpenCodePlugin is written by `rtk init --opencode`; `rtk init --uninstall`
@@ -112,6 +136,12 @@ func kindSpec(kind string) (HarnessSpec, bool) {
 		}
 	}
 	return HarnessSpec{}, false
+}
+
+// SpawnFor is how a harness kind (from Harness) is launched; zero when unknown.
+func SpawnFor(kind string) SpawnSpec {
+	h, _ := kindSpec(kind)
+	return h.Spawn
 }
 
 // Efforts are the levels the harness name accepts: the only list validation, dispatch and the web use. nil: none.
@@ -154,12 +184,14 @@ var (
 	registry = []HarnessSpec{
 		{Name: "claude", Aliases: []string{"claude-api"}, AgentDir: ".claude/agents", Color: "agent_claude",
 			Levels: []string{"low", "medium", "high", "xhigh", "max"}, Quota: "claude", EffortArgs: []string{"--effort", "{effort}"},
-			Install: InstallSpec{Detect: []string{".claude", "claude"}, Hooks: ".claude/settings.json", Skills: ".claude/skills",
+			Spawn: SpawnSpec{NativeRole: []string{"--agent"}, InlineFlag: "--agents", SystemPrompt: "--append-system-prompt", SkillPlugin: true, Chat: true},
+			Install: InstallSpec{Detect: []string{".claude", "claude"}, Hooks: ".claude/settings.json", Skills: ".claude/skills", CodeMode: true,
 				MCP:  MCPReg{CLI: "claude", Add: []string{"-s", "user"}},
 				Rtk:  RtkWiring{Args: []string{"-g", "--auto-patch"}, Check: ".claude/settings.json", Needle: "rtk hook claude"},
 				Note: "Code Mode is on globally (env in ~/.claude/settings.json). Claude asks for consent once: answer it yourself in the first claude session. Opt out: set CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 in that env; tagent then leaves it alone."}},
 		{Name: "codex", AgentDir: ".codex/agents", Color: "agent_codex",
 			Levels: []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}, Quota: "codex", EffortArgs: []string{"-c", `model_reasoning_effort="{effort}"`},
+			Spawn: SpawnSpec{DeveloperInstr: true, RoleHome: true},
 			Install: InstallSpec{Detect: []string{".codex", "codex"}, Hooks: ".codex/hooks.json", Skills: ".codex/skills",
 				MCP:  MCPReg{CLI: "codex"},
 				Rtk:  RtkWiring{Args: []string{"-g", "--codex"}, Check: ".codex/AGENTS.md", Needle: "RTK.md"},
@@ -168,18 +200,20 @@ var (
 			// OpenCode v2 discovers both directories, but only treats `plugins/`
 			// as V2. Older tagent installs wrote the V1 plugin to `plugin/`;
 			// remove that file so v2 can't load the stale, rejected copy.
+			Spawn: SpawnSpec{NativeRole: []string{"mini", "--agent"}, NativeFirst: true, InlineEnv: "OPENCODE_CONFIG_CONTENT"},
 			Install: InstallSpec{Detect: []string{".config/opencode", "opencode"},
-				File: ".config/opencode/plugins/tagent.js", Legacy: []string{".config/opencode/plugin/tagent.js"},
+				File: ".config/opencode/plugins/tagent.js", Plugin: "opencode", Legacy: []string{".config/opencode/plugin/tagent.js"},
 				Instr: ".config/opencode/AGENTS.md",
-				MCP:   MCPReg{File: ".config/opencode/opencode.json", Key: "mcp", Shape: "opencode"},
-				Rtk:   RtkWiring{Args: []string{"-g", "--opencode", "--auto-patch"}, Check: RtkOpenCodePlugin}}},
+				MCP:   MCPReg{File: ".config/opencode/opencode.json", Key: "mcp", Shape: "command-array"},
+				Rtk:   RtkWiring{Args: []string{"-g", "--opencode", "--auto-patch"}, Plugin: RtkOpenCodePlugin, Check: RtkOpenCodePlugin}}},
 		{Name: "gemini", Color: "agent_gemini",
 			Install: InstallSpec{Detect: []string{".gemini", "gemini"}, Instr: ".gemini/GEMINI.md",
 				MCP:     MCPReg{File: ".gemini/settings.json", Key: "mcpServers"},
 				Note:    "status comes from screen detection",
 				RtkSkip: "rtk skipped: `rtk init --gemini` overwrites GEMINI.md, and uninstall deletes it"}},
 		{Name: "pi", Color: "agent_pi", Levels: []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}, EffortArgs: []string{"--thinking", "{effort}"},
-			Install: InstallSpec{Detect: []string{".pi", "pi"}, File: ".pi/agent/extensions/tagent.ts", Skills: ".pi/agent/skills",
+			Spawn: SpawnSpec{SystemPrompt: "--append-system-prompt", SkillFlag: "--skill", NoSkills: "--no-skills", Chat: true},
+			Install: InstallSpec{Detect: []string{".pi", "pi"}, File: ".pi/agent/extensions/tagent.ts", Plugin: "pi", Skills: ".pi/agent/skills",
 				MCP:  MCPReg{File: ".pi/agent/mcp.json", Key: "mcpServers"},
 				Note: "MCP needs the pi-mcp-adapter extension (pi install npm:pi-mcp-adapter)",
 				Rtk:  RtkWiring{Args: []string{"-g", "--agent", "pi", "--auto-patch"}, Check: ".pi/agent/extensions/rtk.ts"}}},

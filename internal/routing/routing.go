@@ -189,10 +189,7 @@ func source(h, m string, specs []roles.HarnessSpec, snap quota.Snapshot, read Re
 	if name == "" {
 		return "", nil
 	}
-	p := snap.Claude
-	if name == "codex" {
-		p = snap.Codex
-	}
+	p := snap.For(name)
 	var ws []win
 	for _, w := range []struct {
 		name string

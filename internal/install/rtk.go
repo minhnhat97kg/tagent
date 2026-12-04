@@ -143,9 +143,9 @@ func (e env) rtkWire(name string, uninstall bool) error {
 		e.say("rtk", "would unwire "+name)
 		return nil
 	}
-	if name == "opencode" {
+	if w.Plugin != "" {
 		// `rtk init --opencode --uninstall` would also strip the claude wiring.
-		if err := e.remove(rtkOpenCodePlugin); err != nil {
+		if err := e.remove(w.Plugin); err != nil {
 			return err
 		}
 	} else {

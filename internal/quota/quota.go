@@ -30,6 +30,15 @@ type Snapshot struct {
 	Codex  Provider
 }
 
+// For is the provider behind a usage quota name (roles.Quota): "codex" is
+// Codex, anything else is Claude.
+func (s Snapshot) For(name string) Provider {
+	if name == "codex" {
+		return s.Codex
+	}
+	return s.Claude
+}
+
 func ParseClaude(b []byte) Provider {
 	var x struct {
 		Usage struct {

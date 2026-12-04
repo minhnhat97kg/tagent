@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -68,5 +71,62 @@ func TestRegisteredHarnessSeenByAllConsumers(t *testing.T) {
 	}
 	if len(cands) != 1 || cands[0].Harness != name {
 		t.Errorf("routing: Candidates = %+v, want one %s candidate", cands, name)
+	}
+}
+
+// The launch command spawnAgent builds per harness, pinned before the spawn
+// switches move into the registry. Native: the role file sits in the harness's
+// own agents directory. App-owned: instructions come from .tasks/agents.
+// Codex has no native case: its agents directory is not read (not in
+// roles.legacyHarnesses), and pi has no agents directory at all.
+func TestSpawnArgvPerHarness(t *testing.T) {
+	tmp := regexp.MustCompile(`(/tmp|/var/folders)/[^ '\n]*`)
+	for _, tc := range []struct {
+		harness string
+		native  bool
+		want    string
+	}{
+		{"claude", true, `claude --disable-slash-commands --agents '{"reviewer":{"description":"Reviewer","prompt":"Review carefully."}}' --agent reviewer`},
+		{"claude", false, "claude --disable-slash-commands --append-system-prompt 'Your role is reviewer. Follow these instructions:\n\nReview carefully.'"},
+		{"opencode", true, `env OPENCODE_CONFIG_CONTENT='{"agent":{"reviewer":{"description":"Reviewer","prompt":"Review carefully."}}}' opencode mini --agent reviewer`},
+		{"opencode", false, "opencode"},
+		{"codex", false, `env CODEX_HOME=<tmp> codex -c 'developer_instructions="Review carefully."'`},
+		{"pi", false, "pi --no-skills --append-system-prompt 'Your role is reviewer. Follow these instructions:\n\nReview carefully.'"},
+	} {
+		name := tc.harness + map[bool]string{true: "/native", false: "/app-owned"}[tc.native]
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("TMUX_PANE", "%1")
+			main, tree := t.TempDir(), t.TempDir()
+			path := roles.LocalPath(main, "reviewer")
+			if tc.native {
+				path = filepath.Join(roles.DirFor(main, tc.harness), "reviewer.md")
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("---\ndescription: Reviewer\n---\nReview carefully."), 0600); err != nil {
+				t.Fatal(err)
+			}
+			fake := tmux.NewFake()
+			fake.Set("$1", "display-message", "-t", "%1", "-p", "#{session_id}")
+			fakeProjectSession(fake, tree)
+			restore := tmux.SetRunner(fake)
+			_, _, _ = spawnAgent(spawnOpts{Agent: tc.harness, Role: "reviewer", ConfigDir: main, Cwd: tree})
+			restore()
+			var command string
+			for _, call := range fake.Calls() {
+				if len(call) > 0 && call[0] == "new-window" {
+					command = call[len(call)-1]
+				}
+			}
+			if command == "" {
+				t.Fatal("harness launch not reached")
+			}
+			if got := tmp.ReplaceAllString(command, "<tmp>"); got != tc.want {
+				t.Errorf("argv mismatch\n got: %s\nwant: %s", got, tc.want)
+			}
+		})
 	}
 }

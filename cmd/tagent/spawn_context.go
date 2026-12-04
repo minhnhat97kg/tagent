@@ -41,7 +41,8 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if harness == "codex" { // codex takes no flags: codexRoleHome applies the selection
+	sp := roles.SpawnFor(harness)
+	if sp.RoleHome { // codex takes no flags: codexRoleHome applies the selection
 		rc.Skills, rc.MCP = nil, nil
 	}
 	if !rc.Set() {
@@ -69,12 +70,12 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 			}
 			selected = append(selected, entry)
 		}
-		if harness == "pi" {
-			skillArgs = append(skillArgs, "--no-skills")
+		if sp.SkillFlag != "" {
+			skillArgs = append(skillArgs, sp.NoSkills)
 			for _, entry := range selected {
-				skillArgs = append(skillArgs, "--skill", entry.Path)
+				skillArgs = append(skillArgs, sp.SkillFlag, entry.Path)
 			}
-		} else if harness == "claude" {
+		} else if sp.SkillPlugin {
 			dir := filepath.Join(tasks.BoardDir(tasks.Scope(o.ConfigDir)), "lib-"+name)
 			if err := os.MkdirAll(dir, 0700); err != nil {
 				return nil, err

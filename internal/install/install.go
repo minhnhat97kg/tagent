@@ -220,7 +220,7 @@ func (e env) install(h harness) error {
 		e.say("hooks", "~/"+h.Hooks)
 	}
 	if h.File != "" {
-		if err := e.write(e.path(h.File), e.pluginSource(h.name)); err != nil {
+		if err := e.write(e.path(h.File), e.pluginSource(h.Plugin)); err != nil {
 			return err
 		}
 		e.say("plugin", "~/"+h.File)
@@ -230,7 +230,7 @@ func (e env) install(h harness) error {
 			}
 		}
 	}
-	if h.name == "claude" {
+	if h.CodeMode {
 		if err := e.codeMode(true); err != nil {
 			return err
 		}
@@ -265,7 +265,7 @@ func (e env) uninstall(h harness) error {
 			e.say("docs", "block removed from ~/"+h.Instr)
 		}
 	}
-	if h.name == "claude" {
+	if h.CodeMode {
 		if err := e.codeMode(false); err != nil {
 			return err
 		}
@@ -333,7 +333,7 @@ func (e env) setMCP(m roles.MCPReg, add bool) error {
 
 func mcpEntry(shape, bin string) map[string]any {
 	switch shape {
-	case "opencode":
+	case "command-array":
 		return map[string]any{"type": "local", "command": []any{bin, "mcp"}, "enabled": true}
 	case "copilot":
 		return map[string]any{"type": "local", "command": bin, "args": []any{"mcp"}, "tools": []any{"*"}}
@@ -341,16 +341,23 @@ func mcpEntry(shape, bin string) map[string]any {
 	return map[string]any{"command": bin, "args": []any{"mcp"}}
 }
 
-// pluginSource is the extension/plugin for a harness, pointing at this
+// pluginSources builds each InstallSpec.Plugin kind. They point at this
 // binary by absolute path (it runs outside the repo, where hook.sh can't be
 // found next to it).
-func (e env) pluginSource(name string) string {
-	switch name {
-	case "opencode":
+var pluginSources = map[string]func(e env) string{
+	"opencode": func(e env) string {
 		return strings.Replace(assets.OpenCodePlugin, `{ cmd: "tagent",`, fmt.Sprintf(`{ cmd: %q,`, e.bin), 1)
-	case "pi":
+	},
+	"pi": func(e env) string {
 		bin, _ := json.Marshal(e.bin)
 		return strings.ReplaceAll(piExtension, "{{BIN}}", string(bin))
+	},
+}
+
+// pluginSource is the extension/plugin of a kind ("" when there is none).
+func (e env) pluginSource(kind string) string {
+	if build, ok := pluginSources[kind]; ok {
+		return build(e)
 	}
 	return ""
 }

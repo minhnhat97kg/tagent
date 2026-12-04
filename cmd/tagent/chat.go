@@ -105,8 +105,7 @@ func cmdChat(args []string, stdout, stderr io.Writer) int {
 }
 
 func chatHarness(agent string) bool {
-	h := roles.Harness(agent)
-	return h == "claude" || h == "pi"
+	return roles.SpawnFor(roles.Harness(agent)).Chat
 }
 
 // sendTicketContext types into an idle pane; a busy or waiting pane gets the
