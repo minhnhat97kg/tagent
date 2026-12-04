@@ -5,21 +5,26 @@ import { ArrowLeft, FileText, Network, Plus, Trash2 } from 'lucide-react'
 import { api } from '@/api'
 import { Button } from '@/components/ui/button'
 import { FlowCanvas } from '@/components/FlowCanvas'
+import { PaneHeader } from '@/components/PaneChrome'
 import { layoutGraph } from '@/lib/graphLayout'
 
 // Node content is untrusted: it is shown as text or Markdown (react-markdown escapes raw HTML), never run or injected.
-type NodeT = { id: string; label: string; kind: string; lang?: string; content?: string; ref?: string; tags?: string[] }
-type Hit = { scope: string; node: NodeT; broken_ref?: boolean }
+type NodeT = { id: string; label: string; kind: string; lang?: string; content?: string; ref?: string; tags?: string[]; rev?: number }
+type Hit = { scope: string; node: NodeT; broken_ref?: boolean; truncated?: boolean }
 type Link = { id: string; from: string; to: string; label: string }
 type Data = { nodes: Hit[]; links: Link[] }
 type Draft = { label: string; kind: string; lang: string; tags: string; body: string }
 type Picker = { start: number; q: string }
 
-const KINDS = [['text', 'Markdown'], ['code', 'Code / JSON / YAML'], ['url', 'URL'], ['file', 'Repository file'], ['image', 'Image']] as const
+const KINDS = [['text', 'Markdown'], ['code', 'Code'], ['json', 'JSON'], ['yaml', 'YAML'], ['url', 'URL'], ['file', 'Repository file'], ['image', 'Image']] as const
 const SMALL = 560 // narrower than this, the pane shows the list or the page, not both
 
-const isRef = (kind: string) => kind === 'url' || kind === 'file' || kind === 'image'
-const bodyOf = (n: NodeT) => (isRef(n.kind) ? n.ref || n.content || '' : n.content || n.ref || '')
+// The backend stores a url in content and a file or image in ref; "markdown" is the CLI's name for "text".
+const isRef = (kind: string) => kind === 'file' || kind === 'image'
+const isProse = (kind: string) => kind === 'text' || kind === 'markdown'
+const isCode = (kind: string) => kind === 'code' || kind === 'json' || kind === 'yaml'
+const bodyOf = (n: NodeT) => (isRef(n.kind) ? n.ref || '' : n.content || '')
+const blobUrl = (base: string, id: string) => `${base}&id=${encodeURIComponent(id)}&blob=1`
 const draftOf = (n?: NodeT): Draft => (n
   ? { label: n.label, kind: n.kind, lang: n.lang ?? '', tags: (n.tags ?? []).join(', '), body: bodyOf(n) }
   : { label: '', kind: 'text', lang: '', tags: '', body: '' })
@@ -31,6 +36,14 @@ const safeUrl = (value?: string) => {
   } catch {
     return undefined
   }
+}
+// titleFrom names an untitled draft: the first content line, a file's name, or a URL's host.
+const titleFrom = (d: Draft) => {
+  const body = d.body.trim()
+  if (!body) return ''
+  if (d.kind === 'url') return safeUrl(body) ? new URL(body).host : body.slice(0, 80)
+  if (isRef(d.kind)) return body.split(/[\\/]/).filter(Boolean).pop()?.slice(0, 80) ?? ''
+  return (body.split('\n').find(l => l.trim()) ?? '').replace(/^[#>\-*\s]+/, '').trim().slice(0, 80)
 }
 const message = (e: unknown) => (e instanceof Error ? e.message : 'unknown error')
 
@@ -63,8 +76,13 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
   const outgoing = data.links.filter(l => selectedId && l.from === selectedId)
   const incoming = data.links.filter(l => selectedId && l.to === selectedId)
 
+  // The list carries 2 KB previews. A node opened or saved in full is remembered by id and rev, so a reload keeps its full text.
+  const full = useRef(new Map<string, Hit>())
   const load = () => api<Data>(base)
-    .then(d => { setData(d); setLoadError('') })
+    .then(d => {
+      setData({ ...d, nodes: d.nodes.map(h => { const f = full.current.get(h.node.id); return h.truncated && f && f.node.rev === h.node.rev ? f : h }) })
+      setLoadError('')
+    })
     .catch(e => setLoadError(`Could not load memory: ${message(e)}`))
   useEffect(() => { void load() }, [scope, dir]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -90,6 +108,14 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
     setError('')
     setOpen(true)
     setMode('page')
+    const hit = id ? nodes.find(h => h.node.id === id) : undefined
+    if (hit?.truncated) {
+      api<Hit>(`${base}&id=${encodeURIComponent(id)}`).then(f => {
+        full.current.set(id, f)
+        setData(d => ({ ...d, nodes: d.nodes.map(h => (h.node.id === id ? f : h)) }))
+        setDraft(draftOf(f.node))
+      }).catch(e => setError(`Could not load the full content: ${message(e)}`))
+    }
   }
 
   const close = () => {
@@ -98,11 +124,15 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
   }
 
   const save = async () => {
-    if (!draft.label.trim()) return setError('Give the node a label before saving.')
+    const label = draft.label.trim() || titleFrom(draft)
+    if (!label) return setError('Add a title or some content before saving.')
+    if (selectedId && nodes.find(h => h.node.id === selectedId)?.truncated) return setError('The full content is still loading. Try again in a moment.') // saving a preview would cut the stored text
     const ref = isRef(draft.kind)
-    const node = { label: draft.label.trim(), kind: draft.kind, lang: draft.lang.trim(), tags: parseTags(draft.tags), content: ref ? '' : draft.body, ref: ref ? draft.body : '' }
+    const keepImage = draft.kind === 'image' && !!selectedId // an image's source cannot change, so send no ref
+    const node = { label, kind: draft.kind, lang: draft.lang.trim(), tags: parseTags(draft.tags), content: ref ? '' : draft.body, ref: ref && !keepImage ? draft.body : '' }
     try {
       const saved = await api<NodeT>(base, { method: 'POST', body: JSON.stringify({ id: selectedId || undefined, node }) })
+      full.current.set(saved.id, { scope, node: saved })
       setSelectedId(saved.id)
       setDraft(draftOf(saved))
       setError('')
@@ -173,7 +203,7 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
   const brokenNow = nodes.find(h => h.node.id === selectedId)?.broken_ref
 
   return <section ref={root} className={`flex h-full min-h-0 min-w-0 flex-col gap-2 ${pad} text-sm`}>
-    <header className="flex flex-wrap items-center gap-2">
+    <PaneHeader className="flex-wrap gap-2">
       <h1 className="text-base font-semibold">Memory</h1>
       <select aria-label="Scope" value={scope} onChange={e => { setScope(e.target.value); go('') }} className="rounded border bg-transparent px-2 py-1">
         <option value="repo">Repository</option>
@@ -184,8 +214,7 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
         <button role="tab" aria-selected={mode === 'graph'} className={`px-2 py-1 ${mode === 'graph' ? 'bg-muted' : ''}`} onClick={() => setMode('graph')}><Network className="inline size-4" /> Graph</button>
       </div>
       <Button size="sm" className="ml-auto" onClick={() => go('')}><Plus /> New</Button>
-      <a className="text-xs text-muted-foreground underline" href="#/pane/memory">Expand</a>
-    </header>
+    </PaneHeader>
     {loadError && <p role="alert" className="text-destructive">{loadError}</p>}
 
     {mode === 'graph' ? <div className="flex min-h-72 flex-1 flex-col gap-2">
@@ -229,6 +258,7 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
             <dt>Kind</dt>
             <dd><select aria-label="Kind" disabled={!!selectedId} value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value })} className="rounded border bg-transparent px-2 py-0.5 text-foreground disabled:opacity-60">
               {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {!KINDS.some(([v]) => v === draft.kind) && <option value={draft.kind}>{draft.kind}</option>}
             </select></dd>
             <dt>Tags</dt>
             <dd><input aria-label="Tags" value={draft.tags} onChange={e => setDraft({ ...draft, tags: e.target.value })} placeholder="comma, separated" className="w-full rounded border bg-transparent px-2 py-0.5 text-foreground" /></dd>
@@ -236,28 +266,29 @@ export function MemoryPage({ dir, compact }: { dir: string; compact?: boolean })
             {brokenNow && <><dt /><dd role="alert" className="text-destructive">Broken file reference: the file is missing.</dd></>}
           </dl>
 
-          {draft.kind === 'text' && <div className="flex items-center gap-2 text-xs">
+          {isProse(draft.kind) && <div className="flex items-center gap-2 text-xs">
             <button className={`rounded border px-2 ${!preview ? 'bg-muted' : ''}`} onClick={() => setPreview(false)}>Edit</button>
             <button className={`rounded border px-2 ${preview ? 'bg-muted' : ''}`} onClick={() => setPreview(true)}>Preview</button>
             <span className="text-muted-foreground">Type [[ to link a node.</span>
           </div>}
-          {(draft.kind === 'text' || draft.kind === 'code') && !preview && <div className="relative">
-            <textarea aria-label="Content" value={draft.body} onChange={onBody} rows={12} placeholder={draft.kind === 'code' ? 'Paste code, JSON or YAML' : 'Write in Markdown…'}
-              className={`w-full rounded border bg-transparent p-2 ${draft.kind === 'code' ? 'font-mono' : ''}`} />
+          {(isProse(draft.kind) || isCode(draft.kind)) && !preview && <div className="relative">
+            <textarea aria-label="Content" value={draft.body} onChange={onBody} rows={12} placeholder={isCode(draft.kind) ? 'Paste code, JSON or YAML' : 'Write in Markdown…'}
+              className={`w-full rounded border bg-transparent p-2 ${isCode(draft.kind) ? 'font-mono' : ''}`} />
             {picker && <div role="listbox" aria-label="Link to node" className="absolute left-2 top-10 z-10 w-72 space-y-1 rounded border bg-background p-2 shadow">
               <input aria-label="Link label" value={linkLabel} onChange={e => setLinkLabel(e.target.value)} className="w-full rounded border bg-transparent px-2 py-0.5" />
               {pickable.map(h => <button key={h.node.id} role="option" aria-selected={false} onClick={() => pick(h.node)} className="block w-full truncate rounded px-2 py-0.5 text-left hover:bg-muted">{h.node.label}</button>)}
               {pickable.length === 0 && <p className="text-muted-foreground">No node matches “{picker.q}”.</p>}
             </div>}
           </div>}
-          {draft.kind === 'text' && preview && <div className="prose prose-sm max-w-none break-words dark:prose-invert">
+          {isProse(draft.kind) && preview && <div className="prose prose-sm max-w-none break-words dark:prose-invert">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft.body || '_Empty_'}</ReactMarkdown>
           </div>}
-          {draft.kind === 'code' && preview && <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded bg-muted p-2 font-mono text-sm">{draft.body}</pre>}
+          {isCode(draft.kind) && preview && <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded bg-muted p-2 font-mono text-sm">{draft.body}</pre>}
           {(draft.kind === 'url' || draft.kind === 'file') && <input aria-label="Reference" value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} placeholder={draft.kind === 'url' ? 'https://…' : 'path/in/repository'} className="w-full rounded border bg-transparent p-2" />}
           {draft.kind === 'image' && <>
             <input aria-label="Image path" value={draft.body} disabled={!!selectedId} onChange={e => setDraft({ ...draft, body: e.target.value })} placeholder="Path to an image file" className="w-full rounded border bg-transparent p-2 disabled:opacity-60" />
-            {safeUrl(draft.body) ? <img src={safeUrl(draft.body)} alt={draft.label} className="max-h-80 max-w-full rounded object-contain" /> : null}
+            {selectedId && !brokenNow ? <img src={blobUrl(base, selectedId)} alt={draft.label} className="max-h-80 max-w-full rounded object-contain" />
+              : safeUrl(draft.body) ? <img src={safeUrl(draft.body)} alt={draft.label} className="max-h-80 max-w-full rounded object-contain" /> : null}
           </>}
           {draft.kind === 'url' && safeUrl(draft.body) && <a href={safeUrl(draft.body)} target="_blank" rel="noreferrer" className="break-all text-primary underline">{draft.body}</a>}
 

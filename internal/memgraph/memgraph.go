@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -556,6 +557,23 @@ func (g *Graph) Search(query string, limit int) ([]Hit, error) {
 		h := Hit{Scope: g.Scope, Node: n, BrokenRef: g.Broken(n)}
 		if len(h.Node.Content) > previewSize {
 			h.Node.Content = h.Node.Content[:previewSize]
+			h.Truncated = true
+		}
+		out = append(out, h)
+	}
+	return out, nil
+}
+
+// List returns every node, newest first, with long content cut to a preview
+// (Truncated is set). Unlike Search it needs no query and has no hit cap.
+func (g *Graph) List() ([]Hit, error) {
+	nodes, _ := loadAll[Node](filepath.Join(g.Dir, "nodes"))
+	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Updated.After(nodes[j].Updated) })
+	out := make([]Hit, 0, len(nodes))
+	for _, n := range nodes {
+		h := Hit{Scope: g.Scope, Node: n, BrokenRef: g.Broken(n)}
+		if len(n.Content) > previewSize {
+			h.Node.Content = strings.ToValidUTF8(n.Content[:previewSize], "")
 			h.Truncated = true
 		}
 		out = append(out, h)

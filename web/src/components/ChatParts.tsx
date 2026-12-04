@@ -1,26 +1,22 @@
 import { memo, type FormEvent, type ReactNode } from "react"
 import Markdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import { Bot, ChevronRight, CircleAlert } from "lucide-react"
+import { ChevronRight, CircleAlert } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 // Shared look of the agent chat.
 
-export const chatColumn = "mx-auto w-full max-w-3xl"
+export const chatColumn = "mx-auto w-full max-w-5xl"
 // Indent of a row under a message; on a phone the avatar column is gone, so rows use the full width.
-export const chatIndent = "ml-8 max-sm:ml-0"
+export const chatIndent = "ml-0"
 
 // Bubble: the user's message is a soft bubble on the right; the agent's reply is a card beside a small avatar.
 export function Bubble({ who, children }: { who: "user" | "assistant" | "error"; children: ReactNode }) {
-  if (who === "user") return <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md border border-brand/30 bg-brand-soft px-3 py-1.5 text-sm break-words">{children}</div>
+  if (who === "user") return <div className="ml-auto w-fit max-w-[92%] rounded-xl border border-brand/30 bg-brand-soft px-2.5 py-1 text-sm break-words">{children}</div>
   const error = who === "error"
-  return <div className="flex gap-2.5">
-    <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border bg-card [&_svg]:size-3.5 max-sm:hidden", error && "border-destructive/40 text-destructive")}>
-      {error ? <CircleAlert /> : <Bot />}
-    </span>
-    <div className={cn("min-w-0 flex-1 rounded-2xl rounded-tl-md border bg-card px-3 py-2 text-sm leading-relaxed break-words", error && "border-destructive/40 text-destructive")}>
-      {children}
-    </div>
+  return <div className={cn("min-w-0 text-sm leading-normal break-words", error && "flex items-start gap-1.5 text-destructive")}>
+    {error && <CircleAlert className="mt-0.5 size-3.5 shrink-0" />}
+    <div className="min-w-0 flex-1">{children}</div>
   </div>
 }
 
@@ -61,7 +57,7 @@ export const sendButton = "size-7 shrink-0 self-end rounded-full max-md:size-9"
 // Markdown: GitHub-flavoured (tables, task lists, strikethrough); raw HTML is dropped. Links open in a new tab.
 // Memoized: a new poll appends items, and the messages already shown must not be parsed again.
 export const Markup = memo(function Markup({ text }: { text: string }) {
-  return <div className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[12px] [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-[15px] [&_h2]:font-semibold [&_h3]:font-semibold [&_hr]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:bg-muted [&_pre]:p-2.5 [&_pre]:text-[12px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:bg-muted/50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-0.5">
+  return <div className="space-y-1.5 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[12px] [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-[15px] [&_h2]:font-semibold [&_h3]:font-semibold [&_hr]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:bg-muted [&_pre]:p-2.5 [&_pre]:text-[12px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:bg-muted/50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-0.5">
     <Markdown skipHtml remarkPlugins={[remarkGfm]} components={{ a: ({ node: _n, ...p }) => <a {...p} target="_blank" rel="noreferrer" />, img: ({ node: _n, ...p }) => <a href={p.src} target="_blank" rel="noreferrer"><img {...p} className="max-h-80 max-w-full cursor-zoom-in rounded-lg border" /></a> }}>{text}</Markdown>
   </div>
 })

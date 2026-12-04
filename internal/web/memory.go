@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"tagent/internal/memgraph"
 )
 
@@ -38,8 +39,26 @@ func (s *server) memory(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
-		q := r.URL.Query().Get("q")
-		hits, e := g.Search(q, 1000)
+		if id := r.URL.Query().Get("id"); id != "" { // one node with its full content; the list only carries previews
+			h, e := g.Get(id)
+			if e != nil {
+				fail(w, e)
+				return
+			}
+			if r.URL.Query().Get("blob") != "" { // the stored image of an image node
+				ref := filepath.ToSlash(filepath.Clean(h.Node.Ref))
+				if h.Node.Kind != "image" || !strings.HasPrefix(ref, "blobs/") || strings.Contains(ref, "..") {
+					http.Error(w, "not an image node", 400)
+					return
+				}
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				http.ServeFile(w, r, filepath.Join(g.Dir, filepath.FromSlash(ref)))
+				return
+			}
+			writeJSON(w, h)
+			return
+		}
+		hits, e := g.List()
 		if e != nil {
 			http.Error(w, e.Error(), 500)
 			return

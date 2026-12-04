@@ -188,3 +188,25 @@ test("remounting the page returns to the Page view with filters cleared", async 
   await screen.findByRole("button", { name: "Alpha" })
   expect((screen.getByLabelText("Search memory") as HTMLInputElement).value).toBe("")
 })
+
+test("a url node is saved with its address as content, which the backend validates", async () => {
+  vi.mocked(api).mockResolvedValue(data([]))
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: /New/ }))
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Docs" } })
+  fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "url" } })
+  fireEvent.change(screen.getByLabelText("Reference"), { target: { value: "https://example.com" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  const posted = () => vi.mocked(api).mock.calls.find(([, init]) => init?.method === "POST")
+  await waitFor(() => expect(posted()).toBeTruthy())
+  expect(JSON.parse(posted()![1]!.body as string).node).toMatchObject({ kind: "url", content: "https://example.com", ref: "" })
+})
+
+test("opening a truncated node loads its full content, so saving cannot cut the stored text", async () => {
+  vi.mocked(api).mockImplementation((async (path: string) => path.includes("&id=")
+    ? { scope: "repo", node: { id: "t", label: "Doc", kind: "text", content: "FULL TEXT", tags: [], rev: 1 } }
+    : data([{ ...node("t", "Doc", { content: "FUL", rev: 1 }), truncated: true }])) as never)
+  render(<MemoryPage dir="/repo" />)
+  fireEvent.click(await screen.findByRole("button", { name: "Doc" }))
+  await waitFor(() => expect((screen.getByLabelText("Content") as HTMLTextAreaElement).value).toBe("FULL TEXT"))
+})

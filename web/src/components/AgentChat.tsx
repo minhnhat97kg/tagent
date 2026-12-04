@@ -248,7 +248,7 @@ export function AgentChat({ pane, onOpenTerminal, onUnavailable, project, onSave
     {!inHeader ? <div className="flex shrink-0 items-center gap-2 border-b px-3 py-0.5">{bar}</div> : headerSlot && createPortal(bar, headerSlot)}
     <div ref={scroller} role="log" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto"
       onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 }}>
-      <div className={`${chatColumn} space-y-2 px-3 py-3`}>
+      <div className={`${chatColumn} space-y-1.5 px-2 py-2`}>
         {feed?.unsupported && <p className="text-sm text-muted-foreground">Chat is not available for this agent. Use Terminal.</p>}
         {feed?.unreadable && !items.length && <p className="text-sm text-muted-foreground">The transcript is not readable yet. Use Terminal.</p>}
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

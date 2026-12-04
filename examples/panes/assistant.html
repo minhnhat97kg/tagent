@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Assistant</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1014; --fg:#ececee; --dim:#8b8b92; --acc:#ff7a1a }
+  * { box-sizing: border-box }
+  html, body { height: 100%; margin: 0; overflow: hidden }
+  body { background: radial-gradient(ellipse at 50% 30%, #23242c, var(--bg)); color: var(--fg); font: 13px/1.45 ui-sans-serif, system-ui, sans-serif }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100% }
+  #sub { position: fixed; left: 12px; right: 12px; bottom: 58px; max-height: 38vh; overflow: auto; padding: 8px 12px; border-radius: 12px; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); white-space: pre-wrap }
+  #sub:empty { display: none }
+  form { position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 6px }
+  input[type=text] { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 99px; border: 1px solid #333; background: rgba(0,0,0,.6); color: inherit; font: inherit }
+  button, label.b { padding: 6px 12px; border-radius: 99px; border: 1px solid #333; background: rgba(0,0,0,.6); color: inherit; font: inherit; cursor: pointer }
+  #st { position: fixed; top: 8px; left: 12px; color: var(--dim); font-size: 11px }
+  #cfg { position: fixed; top: 6px; right: 8px; display: flex; gap: 6px }
+  #cfg input[type=file] { display: none }
+</style>
+<canvas id="gl"></canvas>
+<div id="st">đang khởi động…</div>
+<div id="cfg"><label class="b" title="Chọn file .vrm">VRM<input type="file" id="file" accept=".vrm"></label><button id="mute" title="Bật/tắt giọng nói">🔊</button></div>
+<div id="sub"></div>
+<form id="f"><input type="text" id="q" placeholder="Giao việc cho trợ lý…" autocomplete="off"><button>Gửi</button></form>
+<script src="/ext/sdk.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/",
+  "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.4.2/lib/three-vrm.module.min.js"
+} }
+</script>
+<script type="module">
+import * as THREE from "three"
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm"
+
+const AGENT = "Claude API", MODEL = "haiku", NAME = "assistant"   // đổi harness/model ở đây
+const DEFAULT_VRM = "https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/vroid/stable/AvatarSample_A.vrm"
+const PERSONA = `Bạn là trợ lý giọng nói của tôi, hiển thị bằng avatar 3D. Mọi câu trả lời của bạn được đọc to bằng giọng nói, nên: nói tiếng Việt, tối đa 2 câu ngắn, văn nói tự nhiên, không markdown, không code block, không danh sách. Tôi sẽ giao việc cho bạn: nếu là việc cần làm lâu, hãy tạo task bằng tool task_add của tagent (nếu có) rồi xác nhận ngắn gọn; việc nhỏ thì tự làm luôn. Khi xong, báo kết quả bằng một câu. Bây giờ hãy chào tôi một câu.`
+const $ = id => document.getElementById(id)
+addEventListener("error", e => st("lỗi: " + e.message)); addEventListener("unhandledrejection", e => st("lỗi: " + (e.reason?.message || e.reason)))
+const st = t => { $("st").textContent = t }
+const api = tagent.api
+
+// ---- avatar ----
+const renderer = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true, alpha: true })
+renderer.setPixelRatio(devicePixelRatio)
+const scene = new THREE.Scene()
+const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
+cam.position.set(0, 1.35, 1.9)
+scene.add(new THREE.DirectionalLight(0xffffff, Math.PI), new THREE.AmbientLight(0xffffff, 0.6))
+let vrm = null, mouth = 0, speaking = false, nextBlink = 2, blink = 0
+const resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix() }
+addEventListener("resize", resize); resize()
+
+function loadVRM(url) {
+  const l = new GLTFLoader(); l.register(p => new VRMLoaderPlugin(p))
+  l.load(url, g => {
+    const m = g.userData.vrm
+    VRMUtils.rotateVRM0(m) // VRM0 faces -z; no-op for VRM1
+    if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene) }
+    vrm = m; scene.add(m.scene)
+    // arms down: the default pose is a T-pose
+    const h = m.humanoid
+    h.getNormalizedBoneNode("leftUpperArm")?.rotation.set(0, 0, -1.2)
+    h.getNormalizedBoneNode("rightUpperArm")?.rotation.set(0, 0, 1.2)
+    const head = h.getNormalizedBoneNode("head")?.getWorldPosition(new THREE.Vector3())
+    if (head) { cam.position.y = head.y - 0.05; cam.lookAt(0, head.y - 0.1, 0) }
+    st(agentPane ? `agent ${agentPane}` : "avatar sẵn sàng")
+  }, undefined, e => st("không tải được VRM: " + (e.message || e)))
+}
+const clock = new THREE.Clock()
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta(), t = clock.elapsedTime
+  if (vrm) {
+    const ex = vrm.expressionManager
+    nextBlink -= dt
+    if (nextBlink < 0) { blink = 0.15; nextBlink = 2 + Math.random() * 3 }
+    blink = Math.max(0, blink - dt)
+    ex.setValue("blink", blink > 0 ? 1 : 0)
+    const target = speaking ? Math.abs(Math.sin(t * 11)) * 0.7 : 0
+    mouth += (target - mouth) * Math.min(1, dt * 18)
+    ex.setValue("aa", mouth)
+    ex.setValue("happy", speaking ? 0.25 : 0)
+    vrm.scene.position.y = Math.sin(t * 1.6) * 0.003 // breathing
+    vrm.update(dt)
+  }
+  renderer.render(scene, cam)
+})
+
+// ---- voice ----
+let muted = false, q = Promise.resolve()
+$("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) speechSynthesis.cancel() }
+const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
+function say(text) {
+  text = clean(text); if (!text) return
+  $("sub").textContent = text
+  if (muted || !("speechSynthesis" in window)) return
+  q = q.then(() => new Promise(res => {
+    const u = new SpeechSynthesisUtterance(text)
+    u.lang = "vi-VN"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith("vi")) || null
+    u.onstart = () => { speaking = true }
+    u.onend = u.onerror = () => { speaking = false; res() }
+    speechSynthesis.speak(u)
+  }))
+}
+
+// ---- agent ----
+let agentPane = null, cursor = null, primed = false
+const save = d => api("/api/ext/assistant/data", { method: "PUT", body: d }).catch(() => {})
+async function ensureAgent(saved) {
+  const { agents } = await api("/api/state")
+  let a = agents.find(x => x.pane === saved.pane) || agents.find(x => x.name === NAME)
+  if (!a) {
+    st("đang tạo agent…")
+    const { pane } = await api("/api/agents", { method: "POST", body: { agent: AGENT, model: MODEL, name: NAME, prompt: PERSONA } })
+    a = { pane }; primed = true // a new agent: speak its greeting
+  }
+  agentPane = a.pane
+  await save({ ...saved, pane: agentPane })
+}
+async function poll() {
+  if (!agentPane) return
+  try {
+    const r = await api(`/api/agents/${encodeURIComponent(agentPane)}/transcript` + (cursor ? `?after=${encodeURIComponent(cursor)}` : ""))
+    if (r.reset) { cursor = null; primed = false }
+    const items = r.items || []
+    if (r.cursor) cursor = r.cursor
+    // the first read only skips history: an existing agent's old replies are not spoken again
+    if (primed) items.filter(i => i.role === "assistant" && i.text).forEach(i => say(i.text))
+    primed = true
+    st(`agent ${agentPane} · ${r.status}`)
+  } catch (e) { st("lỗi: " + e.message) }
+}
+$("f").onsubmit = async e => {
+  e.preventDefault()
+  const text = $("q").value.trim(); if (!text || !agentPane) return
+  $("q").value = ""; speechSynthesis.cancel(); $("sub").textContent = "…"
+  try { await api("/api/pane/send", { method: "POST", body: { pane: agentPane, data: text } }) } catch (err) { st("gửi lỗi: " + err.message) }
+}
+$("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f)) }
+
+const saved = await api("/api/ext/assistant/data").catch(() => ({})) || {}
+loadVRM(saved.vrm || DEFAULT_VRM)
+try { await ensureAgent(saved); setInterval(poll, 1500); poll() } catch (e) { st("không tạo được agent: " + e.message) }
+</script>
