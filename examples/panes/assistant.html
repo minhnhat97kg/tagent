@@ -163,10 +163,11 @@ if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web
 // iOS can leave a context dead (locked at load, output device switched): replace it inside the gesture
 // temporary: what each tap does to the audio context, written to the pane's data file
 const taps = []
-const note = x => { taps.push(x); api("/api/ext/assistant/data").then(d => api("/api/ext/assistant/data", { method: "PUT", body: { ...d, diag: taps.slice(-12) } })).catch(() => {}) }
+let noted = Promise.resolve() // one write at a time, or an older one lands last
+const note = x => { taps.push(new Date().toTimeString().slice(0, 8) + " " + x); noted = noted.then(() => api("/api/ext/assistant/data")).then(d => api("/api/ext/assistant/data", { method: "PUT", body: { ...d, diag: taps.slice(-40) } })).catch(() => {}) }
 function unlock(e, force) {
   const before = actx.state
-  setTimeout(() => note(`${e.type} ${before} -> ${actx.state}`), 600)
+  if (before !== "running" || force) setTimeout(() => note(`${e.type}${force ? " button" : ""} ${before} -> ${actx.state}`), 600)
   if (before === "running" && !force) return
   actx.close().catch(() => {}); actx = new AudioContext()
   actx.resume().catch(err => note("resume: " + err.message))
@@ -182,6 +183,7 @@ const sentences = s => (s.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|$)/g) || []).flatM
 let made = Promise.resolve() // synthesis runs ahead of playback, one chunk at a time
 function say(text) {
   text = clean(text); if (!text) return
+  note(`say ${text.slice(0, 20)} muted ${muted} ${actx.state}`)
   const spoken = text.replace(/<(laugh|breath|sigh)>/g, "") // the tags are for the server voice only
   $("sub").textContent = spoken
   const wav = made.then(() => api("/api/tts", { method: "POST", body: { text } })).then(r => r.wav)
