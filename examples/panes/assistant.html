@@ -167,7 +167,8 @@ function unlock(e, force) {
   actx.resume()
   const s = actx.createBufferSource(); s.buffer = actx.createBuffer(1, 1, 22050); s.connect(actx.destination); s.start() // old iOS wants a sound started
 }
-for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS addEventListener(ev, e => { if (e.target !== $("snd")) unlock(e) })
+for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS
+  addEventListener(ev, e => { if (e.target !== $("snd")) unlock(e) })
 // the button always starts a fresh context (output switched while it still says "running"), then speaks a test
 $("snd").onclick = e => { hush(); unlock(e, true); muted = false; $("mute").textContent = "🔊"; setTimeout(() => say("Đã bật tiếng."), 300) }
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
