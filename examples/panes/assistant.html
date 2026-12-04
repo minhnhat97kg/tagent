@@ -111,11 +111,14 @@ function say(text) {
 let agentPane = null, cursor = null, primed = false
 const save = d => api("/api/ext/assistant/data", { method: "PUT", body: d }).catch(() => {})
 async function ensureAgent(saved) {
-  const { agents } = await api("/api/state")
+  const { agents, projects } = await api("/api/state")
   let a = agents.find(x => x.pane === saved.pane) || agents.find(x => x.name === NAME)
   if (!a) {
     st("đang tạo agent…")
-    const { pane } = await api("/api/agents", { method: "POST", body: { agent: AGENT, model: MODEL, name: NAME, prompt: PERSONA } })
+    // not the home dir (the server's default): claude asks to trust it every time, and the typed prompt answers "No, exit"
+    const home = /^\/(Users|home)\/[^/]+$/
+    const cwd = saved.cwd || projects.find(p => p.endsWith("/tagent")) || projects.find(p => !home.test(p))
+    const { pane } = await api("/api/agents", { method: "POST", body: { agent: AGENT, model: MODEL, name: NAME, cwd, prompt: PERSONA } })
     a = { pane }; primed = true // a new agent: speak its greeting
   }
   agentPane = a.pane
