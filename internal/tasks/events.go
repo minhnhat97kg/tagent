@@ -82,13 +82,13 @@ func CallerActor() string {
 	pane := os.Getenv("TMUX_PANE")
 	if pane != "" {
 		// Ownership is independent of the process detector (and its cleanup).
-		if role, ticket, ok := strings.Cut(tmux.GetPaneOptionValue(pane, tmux.BoardTarget), "#"); ok && role != "" && ticket != "" {
+		if role, ticket, ok := strings.Cut(paneAPI.Option(pane, tmux.BoardTarget), "#"); ok && role != "" && ticket != "" {
 			return role
 		}
-		if name := tmux.GetPaneOptionValue(pane, tmux.PaneName); name != "" {
+		if name := paneAPI.Option(pane, tmux.PaneName); name != "" {
 			return name
 		}
-		if agent := tmux.GetPaneOptionValue(pane, tmux.PaneAgent); agent != "" {
+		if agent := paneAPI.Option(pane, tmux.PaneAgent); agent != "" {
 			return agent
 		}
 	}
@@ -258,7 +258,7 @@ func Comment(scope, id, author, body string, attach []string, opts ...MutationOp
 	}
 	var notice *statusNotice
 	var routingNotice error
-	var captured []memoryItem
+	var captured []TraceEvent
 	err := withLock(scope, func() error {
 		t, err := Get(scope, id)
 		if err != nil {
@@ -329,7 +329,7 @@ func Comment(scope, id, author, body string, attach []string, opts ...MutationOp
 		return err
 	}
 	notice.send()
-	captureItems(scope, captured)
+	recaller.Capture(scope, captured)
 	return routingNotice
 }
 func SetDue(scope, id, due string, opts ...MutationOptions) error {

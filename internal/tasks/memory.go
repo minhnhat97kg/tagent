@@ -57,18 +57,18 @@ type MemoryConfig struct {
 	MaxHits  int  `yaml:"max_hits,omitempty"`
 }
 
-// memoryItem is one ticket event to capture. ext is the idempotency key within
+// TraceEvent is one ticket event to capture. ext is the idempotency key within
 // the ticket: a comment id, or "done".
-type memoryItem struct {
+type TraceEvent struct {
 	ticket, title, ext, author, text string
 }
 
-func traceOf(t Task, ext, author, text string) memoryItem {
-	return memoryItem{t.ID, t.Title, ext, author, text}
+func traceOf(t Task, ext, author, text string) TraceEvent {
+	return TraceEvent{t.ID, t.Title, ext, author, text}
 }
 
 // storeTrace writes one event. System notes and empty text are not memory.
-func storeTrace(ctx context.Context, st *ummem.Store, it memoryItem) error {
+func storeTrace(ctx context.Context, st *ummem.Store, it TraceEvent) error {
 	if it.author == "system" || strings.TrimSpace(it.text) == "" {
 		return nil
 	}
@@ -91,7 +91,7 @@ func CaptureTicket(ctx context.Context, st *ummem.Store, t Task) error {
 }
 
 // captureItems stores events after a task mutation has committed.
-func captureItems(scope string, items []memoryItem) {
+func captureItems(scope string, items []TraceEvent) {
 	if len(items) == 0 {
 		return
 	}
@@ -215,12 +215,12 @@ func FormatRecall(hits []ummem.Hit) string {
 	return b.String()
 }
 
-// MemoryPrompt is the past-context block for a fresh dispatch of t. It is ""
-// when the board has inject off, nothing qualifies, or the store is unavailable.
-func MemoryPrompt(scope string, t Task, m MemoryConfig) string {
-	if !m.Inject {
-		return ""
-	}
+// ummemRecall is the default Recall: traces go to the repo's ummem store.
+type ummemRecall struct{}
+
+func (ummemRecall) Capture(scope string, items []TraceEvent) { captureItems(scope, items) }
+
+func (ummemRecall) Prompt(scope string, t Task, m MemoryConfig) string {
 	var block string
 	withMemory(scope, false, func(ctx context.Context, st *ummem.Store) error {
 		hits, err := RecallHits(ctx, st, t, m)
@@ -228,4 +228,13 @@ func MemoryPrompt(scope string, t Task, m MemoryConfig) string {
 		return err
 	})
 	return block
+}
+
+// MemoryPrompt is the past-context block for a fresh dispatch of t. It is ""
+// when the board has inject off, nothing qualifies, or the store is unavailable.
+func MemoryPrompt(scope string, t Task, m MemoryConfig) string {
+	if !m.Inject {
+		return ""
+	}
+	return recaller.Prompt(scope, t, m)
 }

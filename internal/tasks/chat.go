@@ -20,7 +20,7 @@ func CallerTicket() (scope, id string, ok bool) {
 	if pane == "" {
 		return "", "", false
 	}
-	scope, id, ok = strings.Cut(tmux.GetPaneOptionValue(pane, tmux.PaneTicket), "#")
+	scope, id, ok = strings.Cut(paneAPI.Option(pane, tmux.PaneTicket), "#")
 	if !ok || scope == "" || id == "" {
 		return "", "", false
 	}

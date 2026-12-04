@@ -41,7 +41,7 @@ func move(scope, id, to, body string, seq int64, safety bool, opts ...MutationOp
 	var notice *statusNotice
 	var note string
 	var refused *TaskComment
-	var captured []memoryItem
+	var captured []TraceEvent
 	err := withLock(scope, func() error {
 		t, err := Get(scope, id)
 		if err != nil {
@@ -168,7 +168,7 @@ func move(scope, id, to, body string, seq int64, safety bool, opts ...MutationOp
 	if err != nil {
 		return err
 	}
-	captureItems(scope, captured)
+	recaller.Capture(scope, captured)
 	notice.send()
 	if notice != nil && notice.to == "closed" {
 		killPanes(ticketPanes(scope, id))

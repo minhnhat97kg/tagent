@@ -38,6 +38,14 @@ any internal package; nothing internal may import `cmd/tagent`.
 settings screen (`configui`: the Bubble Tea UI, the board.yaml editor, the
 library view and the `tagent config` CLI dispatch) sits above the TUI at rank 8.
 
+## Seams
+
+`internal/tasks/ports.go` holds the tmux, notify and recall seams (`Pane`, `Notifier`,
+`Recall`). Tests swap them with `SetPane`, `SetNotifier`, `SetRecall`. Inside `tasks`,
+`TestNoDirectTmuxOrNotifyOutsideSeams` checks that no other file calls the pane queries,
+pane kill or `notify.Send` directly; it is a substring check, not a full audit. `board/discover.go`
+reaches tmux only through `agentPaths`.
+
 ## Rules
 
 1. Every `internal/<pkg>` directory must have a rank. A new package fails

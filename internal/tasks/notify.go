@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"tagent/internal/notify"
 )
 
 // Captured under the board lock; delivery happens only after persistence and unlock.
@@ -70,5 +68,5 @@ func (n *statusNotice) send() {
 	if len(n.assignees) > 0 {
 		lines = append(lines, "Assignees: "+clip(strings.Join(n.assignees, ", "), 200))
 	}
-	notify.Send("Ticket "+n.to, strings.Join(lines, "\n"))
+	notifier.Send("Ticket "+n.to, strings.Join(lines, "\n"))
 }

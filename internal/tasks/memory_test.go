@@ -108,7 +108,7 @@ func TestMemoryPromptOffIsEmpty(t *testing.T) {
 	prev := memoryMinScore
 	memoryMinScore = 0
 	defer func() { memoryMinScore = prev }()
-	captureItems("memtest-off", []memoryItem{traceOf(Task{ID: "1", Title: "frobnicator"}, "c", "dev", "frobnicator cache")})
+	captureItems("memtest-off", []TraceEvent{traceOf(Task{ID: "1", Title: "frobnicator"}, "c", "dev", "frobnicator cache")})
 	if _, err := os.Stat(filepath.Join(dir, ".tasks", "ummem.db")); err != nil {
 		t.Fatalf("capture should write the store: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestCaptureFailureNeverFails(t *testing.T) {
 	}
 	scopeRoots.Store("memtest-bad", bad)
 	defer scopeRoots.Delete("memtest-bad")
-	captureItems("memtest-bad", []memoryItem{traceOf(Task{ID: "1", Title: "x"}, "c", "dev", "body")})
+	captureItems("memtest-bad", []TraceEvent{traceOf(Task{ID: "1", Title: "x"}, "c", "dev", "body")})
 	if got := MemoryPrompt("memtest-bad", Task{ID: "2", Title: "x"}, MemoryConfig{Inject: true}); got != "" {
 		t.Fatalf("unavailable store must give no block, got %q", got)
 	}

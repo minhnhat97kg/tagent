@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"tagent/internal/tmux"
 	"tagent/internal/workplace"
 )
 
@@ -162,14 +161,14 @@ func keepOutputs(scope, id, wt string) {
 // role panes dispatched for it in its repo (@board_target "role#id").
 func ticketPanes(scope, id string) []string {
 	var ids []string
-	if panes, err := tmux.TicketPanes(); err == nil {
+	if panes, err := paneAPI.TicketPanes(); err == nil {
 		for _, p := range panes {
 			if p.Ticket == scope+"#"+id {
 				ids = append(ids, p.PaneID)
 			}
 		}
 	}
-	if panes, err := tmux.BoardPanes(); err == nil {
+	if panes, err := paneAPI.BoardPanes(); err == nil {
 		for _, p := range panes {
 			if _, ticket, ok := strings.Cut(p.BoardTarget, "#"); ok && ticket == id && Scope(p.Path) == scope && !slices.Contains(ids, p.PaneID) {
 				ids = append(ids, p.PaneID)
@@ -183,10 +182,10 @@ func killPanes(ids []string) {
 	self := os.Getenv("TMUX_PANE")
 	for _, id := range ids {
 		if id != self {
-			tmux.RunTmux("kill-pane", "-t", id)
+			paneAPI.Kill(id)
 		}
 	}
 	if self != "" && slices.Contains(ids, self) { // the caller may be one of them: last, it ends this process
-		tmux.RunTmux("kill-pane", "-t", self)
+		paneAPI.Kill(self)
 	}
 }
