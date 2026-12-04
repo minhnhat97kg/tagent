@@ -1,20 +1,14 @@
-#!/usr/bin/env -S uv run --quiet --script
-# /// script
-# requires-python = ">=3.10,<3.14"
-# dependencies = ["supertonic"]
-# ///
-# Supertonic 3 TTS for POST /api/tts: text on stdin, WAV on stdout. Copy to <tagent config dir>/tts (chmod +x).
-# English, female voice F1; <laugh> <breath> <sigh> in the text are acted out. The model downloads on first use.
-# ponytail: loads the model on every call; keep a server running if that is too slow.
-import contextlib, pathlib, sys, tempfile
-from supertonic import TTS
-
-text = sys.stdin.read()
-with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(sys.stderr):  # stdout is for the WAV only
-    tts = TTS(auto_download=True)
-    wav, _ = tts.synthesize(text, voice_style=tts.get_voice_style(voice_name="F1"), lang="en",
-                            speed=0.8 if "<sigh>" in text else 1.05)  # no sad voice in the model: slow down
-    f = pathlib.Path(d) / "a.wav"
-    tts.save_audio(wav, str(f))
-    data = f.read_bytes()
-sys.stdout.buffer.write(data)
+#!/bin/sh
+# TTS for POST /api/tts: text on stdin, WAV on stdout. Copy to <tagent config dir>/tts (chmod +x). Needs uv.
+# Pocket TTS (Kyutai), English, female voice "alba", kept loaded in a local server started on first use.
+set -eu
+url=http://127.0.0.1:8765
+text=$(sed -E 's/<(laugh|breath|sigh)>//g') # it has no expression tags and would read them out
+if ! curl -sf -m 2 -o /dev/null $url/health; then
+  nohup uvx pocket-tts serve --host 127.0.0.1 --port 8765 >"${TMPDIR:-/tmp}/pocket-tts.log" 2>&1 </dev/null &
+  n=0
+  until curl -sf -m 2 -o /dev/null $url/health; do
+    n=$((n + 1)); [ $n -lt 100 ] || { echo "pocket-tts did not start" >&2; exit 1; }; sleep 0.5
+  done
+fi
+exec curl -sf -m 50 --form-string "text=$text" --form-string voice_url=alba $url/tts

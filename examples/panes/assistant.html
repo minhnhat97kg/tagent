@@ -163,6 +163,7 @@ if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => actx.resume())
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#~|]|^>/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
+const sentences = s => s.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|$)/g) || []
 function say(text) {
   text = clean(text); if (!text) return
   const spoken = text.replace(/<(laugh|breath|sigh)>/g, "") // the tags are for the server voice only
@@ -178,7 +179,11 @@ function say(text) {
     if (actx.state === "running") {
       try {
         const { wav } = await api("/api/tts", { method: "POST", body: { text } })
-        const buf = await actx.decodeAudioData(Uint8Array.from(atob(wav), c => c.charCodeAt(0)).buffer)
+        const bytes = Uint8Array.from(atob(wav), c => c.charCodeAt(0))
+        // a streamed WAV has placeholder sizes in its 44-byte header, which Safari rejects
+        const head = new DataView(bytes.buffer)
+        head.setUint32(4, bytes.length - 8, true); head.setUint32(40, bytes.length - 44, true)
+        const buf = await actx.decodeAudioData(bytes.buffer)
         const a = actx.createBufferSource()
         a.buffer = buf; a.connect(actx.destination); a.onended = end
         // stretch the estimated mouth timeline over the real audio length
@@ -222,7 +227,7 @@ async function poll() {
     const items = r.items || []
     if (r.cursor) cursor = r.cursor
     // the first read only skips history: an existing agent's old replies are not spoken again
-    if (primed) items.filter(i => i.role === "assistant" && i.text).forEach(i => say(i.text))
+    if (primed) items.filter(i => i.role === "assistant" && i.text).forEach(i => sentences(i.text).forEach(say)) // one request per sentence: speech starts sooner
     primed = true
     st(`agent ${agentPane} · ${r.status}`)
   } catch (e) {
