@@ -47,7 +47,7 @@ func TestSpawnAppliesBoardRoleContext(t *testing.T) {
 			command = call[len(call)-1]
 		}
 	}
-	for _, want := range []string{"--disable-slash-commands", "--strict-mcp-config", "--mcp-config=", "--tools=Read"} {
+	for _, want := range []string{"--disallowedTools=Skill", "--strict-mcp-config", "--mcp-config=", "--tools=Read"} {
 		if !strings.Contains(command, want) {
 			t.Fatalf("command %q lacks %q", command, want)
 		}

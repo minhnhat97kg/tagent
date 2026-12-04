@@ -712,7 +712,7 @@ A role may limit what its agent loads, in `board.yaml` or on the Agents page
 unset or `[]` means none. Other unset fields keep the harness default.
 
 - `skills: []` (none) or `mcp: [names]`, `tools: [..]`, `allow: [..]`, `deny: [..]`.
-- Claude: `--disable-slash-commands`, `--strict-mcp-config --mcp-config=FILE`,
+- Claude: `--disallowedTools=Skill`, `--strict-mcp-config --mcp-config=FILE`,
   `--tools=`, `--allowedTools=`, `--disallowedTools=`, and `--settings=FILE` for a
   non-empty `skills` list. MCP names come from the project's `.mcp.json`, then
   `~/.claude.json`; `tagent` is generated.
@@ -724,7 +724,7 @@ unset or `[]` means none. Other unset fields keep the harness default.
   under `~/.claude` is read for writing or changed, and the file lasts for that
   launch. Pi gets `--no-skills --skill`. Pi has no per-server MCP list and no `allow`.
 - Claude limits: bundled skills and skills from installed plugins cannot be listed
-  from disk. With no selection `--disable-slash-commands` switches them off too; a
+  from disk. With no selection `--disallowedTools=Skill` removes the Skill tool, so they are not listed; a
   selection leaves them on, so pick it knowingly. A skill installed after the pane starts is not
   switched off. Project skills are switched off only when they exist at launch. The
   override key is checked on claude 2.1.332; a claude that ignores it would load the

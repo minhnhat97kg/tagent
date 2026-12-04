@@ -46,7 +46,7 @@ func TestEffortLaunch(t *testing.T) {
 					// Native skills are off by default; codex has its own CODEX_HOME, checked below.
 					switch harness {
 					case "claude":
-						want += " --disable-slash-commands"
+						want += " --disallowedTools=Skill"
 					case "pi":
 						want += " --no-skills"
 					}

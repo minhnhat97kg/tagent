@@ -32,7 +32,7 @@ func writeBoard(t *testing.T, cwd, board string) {
 // With no role, or a role that selects no skills, each harness's own skills are off.
 func TestRoleArgsNoRoleSkillsOff(t *testing.T) {
 	cwd := skillTestEnv(t)
-	for agent, want := range map[string]string{"claude": "--disable-slash-commands", "pi": "--no-skills", "codex": "", "opencode": ""} {
+	for agent, want := range map[string]string{"claude": "--disallowedTools=Skill", "pi": "--no-skills", "codex": "", "opencode": ""} {
 		args, err := spawn.RoleArgs(spawn.Opts{Agent: agent, ConfigDir: cwd}, "")
 		if err != nil {
 			t.Fatal(err)
@@ -43,7 +43,7 @@ func TestRoleArgsNoRoleSkillsOff(t *testing.T) {
 	}
 	writeBoard(t, cwd, "roles:\n  mcponly: {agent: claude, mcp: [tagent]}\n  none: {agent: pi, skills: []}\n")
 	args, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "mcponly")
-	if err != nil || !slices.Contains(args, "--disable-slash-commands") || !slices.Contains(args, "--strict-mcp-config") {
+	if err != nil || !slices.Contains(args, "--disallowedTools=Skill") || !slices.Contains(args, "--strict-mcp-config") {
 		t.Errorf("claude role without skills: %q %v", args, err)
 	}
 	args, err = spawn.RoleArgs(spawn.Opts{Agent: "pi", ConfigDir: cwd}, "none")
@@ -59,7 +59,7 @@ func TestRoleArgsSelectedSkillsDropSwitchOff(t *testing.T) {
 	os.WriteFile(filepath.Join(cwd, ".tasks", "library", "skills", "demo", "SKILL.md"), []byte("---\nname: demo\n---\n"), 0o600)
 	writeBoard(t, cwd, "roles:\n  reviewer: {agent: claude, skills: [demo]}\n")
 	args, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "reviewer")
-	if err != nil || slices.Contains(args, "--disable-slash-commands") || !slices.Contains(args, "--plugin-dir") {
+	if err != nil || slices.Contains(args, "--disallowedTools=Skill") || !slices.Contains(args, "--plugin-dir") {
 		t.Fatalf("selected skills: %q %v", args, err)
 	}
 }
@@ -72,7 +72,7 @@ func TestRoleArgsRemoteSkillsOff(t *testing.T) {
 	writeBoard(t, cwd, "roles:\n  reviewer: {agent: claude, skills: [demo]}\n")
 	o := spawn.Opts{Agent: "claude", ConfigDir: cwd, Remote: workplace.Remote{Host: "box", Dir: "/w"}}
 	args, err := spawn.RoleArgs(o, "reviewer")
-	if err != nil || !slices.Contains(args, "--disable-slash-commands") || slices.Contains(args, "--plugin-dir") {
+	if err != nil || !slices.Contains(args, "--disallowedTools=Skill") || slices.Contains(args, "--plugin-dir") {
 		t.Fatalf("remote: %q %v", args, err)
 	}
 }

@@ -28,14 +28,15 @@ func ScoutContext() RoleContext {
 
 // DefaultArgs switches off the harness's own skills for a launch that selects
 // none (the role has no skills list, or an empty one, or there is no role).
-// Claude's help: --disable-slash-commands "Disable all skills and commands". Pi:
-// --no-skills. Codex takes no flag: its launch home has no skills. The help of
+// Claude: --disallowedTools=Skill removes the Skill tool, and with it the skill
+// list from the context. --disable-slash-commands would also drop built-in
+// commands such as /compact (checked on claude 2.1.336). Pi: --no-skills. Codex takes no flag: its launch home has no skills. The help of
 // opencode, gemini and copilot names no such switch, so the dispatch prompt is
 // the only guard there. A selected list is loaded by the launch, not here.
 func DefaultArgs(harness string) []string {
 	switch harness {
 	case "claude":
-		return []string{"--disable-slash-commands"}
+		return []string{"--disallowedTools=Skill"}
 	case "pi":
 		return []string{"--no-skills"}
 	}

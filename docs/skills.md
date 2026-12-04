@@ -9,7 +9,7 @@ agent where to ask. The code is `internal/skillsrc` (sources, catalog, cache) an
 
 - **Native skills are off by default.** A pane with no role, or a role that selects
   no library skill, starts with the harness's own skills off:
-  - claude: `--disable-slash-commands` (its help: "Disable all skills and commands").
+  - claude: `--disallowedTools=Skill` (its help: "Disable all skills and commands").
   - pi: `--no-skills`.
   - codex: no flag. Each codex launch gets its own `CODEX_HOME` whose `skills` dir is empty.
     The user's `~/.codex/skills` is not linked any more.

@@ -62,7 +62,7 @@ func TestScoutContextIsReadOnlyTicketAccess(t *testing.T) {
 
 func TestDefaultArgsPerHarness(t *testing.T) {
 	want := map[string][]string{
-		"claude":   {"--disable-slash-commands"},
+		"claude":   {"--disallowedTools=Skill"},
 		"pi":       {"--no-skills"},
 		"codex":    nil, // its CODEX_HOME has no skills
 		"opencode": nil, // no switch in its help: prompt only

@@ -98,8 +98,8 @@ func TestSpawnArgvPerHarness(t *testing.T) {
 		native  bool
 		want    string
 	}{
-		{"claude", true, `claude --disable-slash-commands --agents '{"reviewer":{"description":"Reviewer","prompt":"Review carefully."}}' --agent reviewer`},
-		{"claude", false, "claude --disable-slash-commands --append-system-prompt 'Your role is reviewer. Follow these instructions:\n\nReview carefully.'"},
+		{"claude", true, `claude --disallowedTools=Skill --agents '{"reviewer":{"description":"Reviewer","prompt":"Review carefully."}}' --agent reviewer`},
+		{"claude", false, "claude --disallowedTools=Skill --append-system-prompt 'Your role is reviewer. Follow these instructions:\n\nReview carefully.'"},
 		{"opencode", true, `env OPENCODE_CONFIG_CONTENT='{"agent":{"reviewer":{"description":"Reviewer","prompt":"Review carefully."}}}' opencode mini --agent reviewer`},
 		{"opencode", false, "opencode"},
 		{"codex", false, `env CODEX_HOME=<tmp> codex -c 'developer_instructions="Review carefully."'`},

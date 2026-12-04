@@ -98,8 +98,8 @@ func TestRoleArgsClaudeSkillsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(args, "--disable-slash-commands") || settingsArg(args) != "" {
-		t.Fatalf("empty skills args %q, want --disable-slash-commands only", args)
+	if !slices.Contains(args, "--disallowedTools=Skill") || settingsArg(args) != "" {
+		t.Fatalf("empty skills args %q, want --disallowedTools=Skill only", args)
 	}
 }
 
