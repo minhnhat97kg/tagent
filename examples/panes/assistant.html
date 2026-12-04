@@ -7,7 +7,7 @@
   * { box-sizing: border-box }
   html, body { height: 100%; margin: 0; overflow: hidden }
   body { background: radial-gradient(ellipse at 50% 30%, #23242c, var(--bg)); color: var(--fg); font: 13px/1.45 ui-sans-serif, system-ui, sans-serif }
-  #gl { position: fixed; inset: 0; width: 100%; height: 100% }
+  #gl, #l2d { position: fixed; inset: 0; width: 100%; height: 100% }
   #sub { position: fixed; left: 12px; right: 12px; bottom: 58px; max-height: 38vh; overflow: auto; padding: 8px 12px; border-radius: 12px; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); white-space: pre-wrap }
   #sub:empty { display: none }
   form { position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 6px }
@@ -22,6 +22,7 @@
   #snd.mute .off { display: inline }
 </style>
 <canvas id="gl"></canvas>
+<canvas id="l2d" hidden></canvas>
 <div id="st">đang khởi động…</div>
 <div id="cfg"><label class="b" title="Chọn file .vrm"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="file" id="file" accept=".vrm"></label><button id="snd" title="Bật/tắt tiếng"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button></div>
 <div id="sub"></div>
@@ -116,6 +117,7 @@ function animate(dt, t) {
 }
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta(), t = clock.elapsedTime
+  if (l2dOn) return // the Live2D canvas is showing
   if (vrm) {
     const ex = vrm.expressionManager
     nextBlink -= dt
@@ -141,7 +143,7 @@ renderer.setAnimationLoop(() => {
 // lip sync: one syllable per word (Vietnamese), mouth shapes taken from its vowels
 const VOWEL = { a: "aa", e: "ee", i: "ih", y: "ih", o: "oh", u: "ou" }
 const SYL = 0.22 // seconds per syllable at rate 1; ponytail: estimate, onboundary resyncs when the voice sends it
-let line = [], lineT = 0, feel = null // face for the sentence being spoken
+let line = [], lineT = 0, feel = null, cue = null // face for the sentence being spoken; cue: its tag (laugh, sigh, breath)
 function visemes(text) {
   let t = 0
   return [...text.matchAll(/\S+/g)].map(m => {
@@ -156,7 +158,7 @@ function viseme() {
   const p = s ? (lineT - s.t) / SYL : 1
   return p < 0.85 ? s.shapes[Math.floor(p / 0.85 * s.shapes.length)] : null // closed between syllables
 }
-let muted = false, q = Promise.resolve(), audio = null, rate = 1
+let muted = false, q = Promise.resolve(), audio = null, rate = 1, amp = null, l2d = null, l2dOn = false // amp: analyser of the server clip, for lip sync
 // Voices are synthesized on the server (an iPad cannot run Kokoro, and mutes the browser voice): see examples/panes/tts.
 // VIET only picks the language of the browser voice, the fallback.
 const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
@@ -184,6 +186,7 @@ $("snd").onclick = e => {
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#~|]|^>/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
 // chunks: sentences, and the comma parts of long ones
 const sentences = s => (s.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|$)/g) || []).flatMap(p => p.length > 100 ? p.match(/[\s\S]{40,}?(?:[,;:](?=\s)|$)|[\s\S]+$/g) : p)
+  .reduce((out, p) => { if (out.length && /^\s*(<(laugh|sigh|breath)>\s*)+$/.test(p)) out[out.length - 1] += p; else out.push(p); return out }, []) // a tag after the last stop stays with its sentence
 let made = Promise.resolve() // synthesis runs ahead of playback, one chunk at a time
 function say(text) {
   text = clean(text); if (!text) return
@@ -194,9 +197,9 @@ function say(text) {
     $("sub").textContent = spoken // when its turn comes: all chunks arrive at once, the last one would hide the rest
     const syl = visemes(spoken)
     let timer, done = false
-    const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true; feel = text.match(/<(laugh|sigh)>/)?.[1] }
+    const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true; feel = text.match(/<(laugh|sigh)>/)?.[1]; cue = text.match(/<(laugh|sigh|breath)>/)?.[1] ?? null }
     // idempotent: hush() and the fallback timer may end a clip whose onended fires later
-    const end = () => { if (done) return; done = true; clearTimeout(timer); audio?.stop(); speaking = false; rate = 1; audio = null; res() }
+    const end = () => { if (done) return; done = true; clearTimeout(timer); audio?.stop(); speaking = false; rate = 1; audio = null; amp = null; res() }
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent()
@@ -206,6 +209,7 @@ function say(text) {
         const buf = await actx.decodeAudioData(Uint8Array.from(atob(await wav), c => c.charCodeAt(0)).buffer)
         const a = actx.createBufferSource()
         a.buffer = buf; a.connect(actx.destination); a.onended = end
+        amp = actx.createAnalyser(); a.connect(amp)
         // stretch the estimated mouth timeline over the real audio length
         rate = ((syl.at(-1)?.t || 0) + SYL) / buf.duration
         audio = a; start(); a.start()
@@ -223,6 +227,63 @@ function say(text) {
     speechSynthesis.speak(u)
   }))
 }
+
+// ---- Live2D: Amika's model from <config>/live2d (served by /ext/live2d/, internal/web/ext.go); VRM is the fallback ----
+// Cubism Core is Live2D's own (its license; loaded from their CDN, not redistributed). pixi and pixi-live2d-display are MIT.
+const L2D_LIBS = ["https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js",
+  "https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js",
+  "https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"]
+const L2D_DIR = "/ext/live2d/Amika/"
+const CUE_GROUP = { laugh: "Laugh", sigh: "Sigh", breath: "Breath" } // motion group played when the tag starts
+const CUE_FACE = { laugh: "Mouth_Happy", sigh: "Mouth_slightsad" }   // expression while the sentence is spoken
+const showL2D = on => { l2dOn = on; $("gl").hidden = on; $("l2d").hidden = !on }
+const loadScript = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("không tải được " + src)); document.head.append(s) })
+async function loadLive2D() {
+  const json = await (await fetch(L2D_DIR + "AmikaV4.model3.json")).json()
+  const banks = (await (await fetch(L2D_DIR + "banks.json")).json()).banks // the clips OpenAmika plays for each emotion
+  const clips = key => (banks[key]?.movements || []).map(m => ({ File: m.name + ".motion3.json" }))
+  json.url = L2D_DIR + "AmikaV4.model3.json" // file names in the json resolve against it
+  json.FileReferences.Motions = { // the json lists two; the library plays "Idle" by itself while nothing else runs
+    ...json.FileReferences.Motions,
+    Idle: Array.from({ length: 15 }, (_, i) => ({ File: `idle${i + 1}.motion3.json` })),
+    Laugh: clips("casual_laughing"), Sigh: clips("casual_sad"),
+    Breath: ["breathy1.1", "breathy1111"].map(n => ({ File: n + ".motion3.json" })),
+  }
+  if (!window.PIXI?.live2d) for (const src of L2D_LIBS) await loadScript(src)
+  if (!l2d) {
+    l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, key: null }
+    addEventListener("resize", () => l2d.fit?.())
+  }
+  const L = l2d
+  const model = await PIXI.live2d.Live2DModel.from(json)
+  if (L.model) { L.app.stage.removeChild(L.model); L.model.destroy() }
+  L.model = model; L.key = null
+  L.app.stage.addChild(model)
+  L.fit = () => { model.scale.set(1); model.anchor.set(0.5, 0.5); model.scale.set(Math.min(innerWidth / model.width, innerHeight / model.height) * 0.9); model.position.set(innerWidth / 2, innerHeight / 2) }
+  L.fit()
+  const core = model.internalModel.coreModel
+  const setP = (id, v) => { if (core.getParameterIndex(id) >= 0) core.setParameterValueById(id, v) }
+  model.internalModel.on("beforeModelUpdate", () => { // after the motions, before the frame: our values win
+    const now = performance.now()
+    if (now > L.blinkAt) { L.blinkEnd = now + 140; L.blinkAt = now + 2500 + Math.random() * 2500 } // the model has no blink group
+    if (now < L.blinkEnd) { setP("ParamEyeLOpen", 0); setP("ParamEyeROpen", 0) }
+    setP("ParamBreath", (Math.sin(now / 1000 * 1.6) + 1) / 2)
+    // lip sync: loudness of the server voice; the browser voice has no audio to read, so the mouth opens on the syllables
+    let open = 0
+    if (speaking && amp) { const b = new Float32Array(amp.fftSize); amp.getFloatTimeDomainData(b); open = Math.min(1, Math.sqrt(b.reduce((s, x) => s + x * x, 0) / b.length) * 5) }
+    else if (speaking && viseme()) open = 0.6
+    L.mouth += (open - L.mouth) * 0.5
+    setP("ParamMouthOpenY", L.mouth)
+    const key = speaking ? cue : null // the tag of the sentence being spoken
+    if (key !== L.key) { // a new sentence: its clip once, and its face until the next one
+      L.key = key
+      if (key && CUE_GROUP[key]) model.motion(CUE_GROUP[key], undefined, 3) // force: a new tag's clip replaces the last one
+      CUE_FACE[key] ? model.expression(CUE_FACE[key]) : model.internalModel.motionManager.expressionManager.resetExpression()
+    }
+  })
+  showL2D(true); st("Live2D sẵn sàng")
+}
+$("file").onchange = e => { const f = e.target.files[0]; if (f) { showL2D(false); loadVRM(URL.createObjectURL(f)) } }
 
 // ---- agent ----
 let agentPane = null, cursor = null, primed = false, fresh = false
@@ -271,5 +332,6 @@ $("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.crea
 
 const saved = await api("/api/ext/assistant/data").catch(() => ({})) || {}
 loadVRM(saved.vrm || DEFAULT_VRM)
+loadLive2D().catch(e => console.warn("Live2D bỏ qua, giữ VRM: " + e.message)) // no model installed: the VRM stays
 try { await ensureAgent(saved); setInterval(poll, 1500); poll() } catch (e) { st("không tạo được agent: " + e.message) }
 </script>

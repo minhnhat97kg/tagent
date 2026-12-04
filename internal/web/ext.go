@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"tagent/internal/panes"
+	"tagent/internal/settings"
 )
 
 //go:embed ext_sdk.js
@@ -88,6 +90,34 @@ func (s *server) extPane(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-cache")
 	w.Write(b)
+}
+
+// live2dDir is the Live2D model folder, <config dir>/live2d (next to ui/), or "" with no absolute config dir.
+func live2dDir() string {
+	d := filepath.Dir(settings.Path())
+	if !filepath.IsAbs(d) {
+		return ""
+	}
+	return filepath.Join(d, "live2d")
+}
+
+// extLive2D is GET /ext/live2d/{path}: one file of the model folder, read-only, no listings. No auth, like sdk.js: a
+// sandboxed pane's subresource request carries no cookie, and the folder holds only the model the user installed.
+func (s *server) extLive2D(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("path")
+	dir := live2dDir()
+	if dir == "" || !fs.ValidPath(name) || name == "." {
+		http.NotFound(w, r)
+		return
+	}
+	fsys := os.DirFS(dir)
+	if fi, err := fs.Stat(fsys, name); err != nil || fi.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Access-Control-Allow-Origin", "*") // the pane's origin is opaque (sandboxed), so its fetches are cross-origin
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeFileFS(w, r, fsys, name)
 }
 
 // extSDKFile is GET /ext/sdk.js. It needs no auth: a sandboxed frame's subresource request carries no cookie.

@@ -91,6 +91,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /api/ext/{name}/data", s.extData)
 	mux.HandleFunc("PUT /api/ext/{name}/data", s.extData)
 	mux.HandleFunc("GET /ext/sdk.js", s.extSDKFile)
+	mux.HandleFunc("GET /ext/live2d/{path...}", s.extLive2D)
 	mux.HandleFunc("GET /ext/{file}", s.extPane)
 	sub, _ := fs.Sub(dist, "dist")
 	files := http.FileServerFS(sub)
@@ -157,7 +158,7 @@ const loginPage = `<!doctype html><meta charset="utf-8"><meta name="viewport" co
 
 func (s *server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/ext/sdk.js" { // a sandboxed pane's subresource request has no cookie; the file holds no secret
+		if r.URL.Path == "/ext/sdk.js" || strings.HasPrefix(r.URL.Path, "/ext/live2d/") { // a sandboxed pane's subresource request has no cookie; these files hold no secret
 			next.ServeHTTP(w, r)
 			return
 		}

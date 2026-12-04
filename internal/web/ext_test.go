@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"tagent/internal/panes"
+	"tagent/internal/settings"
 )
 
 // extServer is a server with a config dir of its own and the given pane files (name -> HTML).
@@ -194,5 +195,23 @@ func TestExtDamagedMetaIsAgentReadOnly(t *testing.T) {
 	os.WriteFile(filepath.Join(uiDir(), "mine.meta.json"), []byte("{"), 0o644)
 	if w := extReq(h, "GET", "/api/ext", "", true); !strings.Contains(w.Body.String(), `"agent":true,"actions":false`) {
 		t.Fatalf("damaged sidecar: %s", w.Body.String())
+	}
+}
+
+func TestExtLive2DServesOnlyTheModelFolder(t *testing.T) {
+	_, h := extServer(t, nil)
+	cfg := filepath.Dir(settings.Path())
+	dir := filepath.Join(cfg, "live2d", "Amika")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "m.json"), []byte("{}"), 0o644)
+	os.WriteFile(filepath.Join(cfg, "secret.txt"), []byte("secret"), 0o644)
+	// no cookie: a sandboxed pane's request
+	if w := extReq(h, "GET", "/ext/live2d/Amika/m.json", "", false); w.Code != 200 || w.Body.String() != "{}" || w.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("model file: %d %q", w.Code, w.Body.String())
+	}
+	for _, p := range []string{"/ext/live2d/", "/ext/live2d/Amika", "/ext/live2d/../secret.txt", "/ext/live2d/%2e%2e/secret.txt", "/ext/live2d/Amika/%2e%2e/%2e%2e/secret.txt"} {
+		if w := extReq(h, "GET", p, "", false); w.Code == 200 {
+			t.Errorf("%s served: %d %q", p, w.Code, w.Body.String())
+		}
 	}
 }
