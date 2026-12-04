@@ -118,7 +118,7 @@ renderer.setAnimationLoop(() => {
     if (nextBlink < 0) { blink = 0.15; nextBlink = 2 + Math.random() * 3 }
     blink = Math.max(0, blink - dt)
     ex.setValue("blink", blink > 0 ? 1 : 0)
-    if (speaking) lineT += dt
+    if (speaking) lineT += dt * rate
     const shape = speaking ? viseme() : null
     for (const k of ["aa", "ih", "ou", "ee", "oh"]) {
       mouth[k] = (mouth[k] || 0) + ((k === shape ? 0.8 : 0) - (mouth[k] || 0)) * Math.min(1, dt * 18)
@@ -151,23 +151,41 @@ function viseme() {
   const p = s ? (lineT - s.t) / SYL : 1
   return p < 0.85 ? s.shapes[Math.floor(p / 0.85 * s.shapes.length)] : null // closed between syllables
 }
-let muted = false, q = Promise.resolve()
-$("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) speechSynthesis.cancel() }
+let muted = false, q = Promise.resolve(), audio = null, rate = 1
+// Kokoro (female voice) for English text; it cannot read Vietnamese, which stays on the browser voice.
+// ponytail: synthesis runs on the main thread (avatar stalls while it works); move to a Worker if that bothers
+const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
+let kokoro = null
+import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm")
+  .then(m => m.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8", device: "wasm" }))
+  .then(k => { kokoro = k; st("Kokoro sẵn sàng") }, e => st("không tải được Kokoro: " + e.message))
+const hush = () => { speechSynthesis.cancel(); if (audio) { audio.pause(); audio.onended() } }
+$("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
 function say(text) {
   text = clean(text); if (!text) return
   $("sub").textContent = text
-  const syl = visemes(text)
-  q = q.then(() => new Promise(res => {
+  q = q.then(() => new Promise(async res => {
     const syl = visemes(text)
     let timer
     const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true }
-    const end = () => { clearTimeout(timer); speaking = false; res() }
+    const end = () => { clearTimeout(timer); speaking = false; rate = 1; audio = null; res() }
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent()
+    if (kokoro && !VIET.test(text.normalize("NFC"))) {
+      try {
+        const wav = await kokoro.generate(text, { voice: "af_heart" })
+        const a = new Audio(URL.createObjectURL(wav.toBlob()))
+        a.onended = () => { URL.revokeObjectURL(a.src); end() }
+        // stretch the estimated mouth timeline over the real audio length
+        a.onplaying = () => { rate = ((syl.at(-1)?.t || 0) + SYL) / (wav.audio.length / wav.sampling_rate); start() }
+        audio = a
+        return await a.play()
+      } catch (e) { audio = null; st("Kokoro lỗi: " + e.message) } // fall back to the browser voice
+    }
     const u = new SpeechSynthesisUtterance(text)
-    u.lang = "vi-VN"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith("vi")) || null
+    u.lang = VIET.test(text.normalize("NFC")) ? "vi-VN" : "en-US"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null
     u.onstart = start
     u.onboundary = e => { const s = syl.findLast(s => s.at <= e.charIndex); if (s) lineT = s.t }
     u.onend = end
@@ -214,7 +232,7 @@ async function poll() {
 $("f").onsubmit = async e => {
   e.preventDefault()
   const text = $("q").value.trim(); if (!text || !agentPane) return
-  $("q").value = ""; speechSynthesis.cancel(); $("sub").textContent = "…"
+  $("q").value = ""; hush(); $("sub").textContent = "…"
   try { await api("/api/pane/send", { method: "POST", body: { pane: agentPane, data: text } }) } catch (err) { st("gửi lỗi: " + err.message); if (/not an agent pane/.test(err.message)) poll() }
 }
 $("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f)) }
