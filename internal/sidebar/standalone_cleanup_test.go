@@ -40,7 +40,7 @@ func TestFirstLoadOpensOnActiveWork(t *testing.T) {
 	if m.notes[m.taskCursor].ID != "c" {
 		t.Fatalf("opened on %s, want the in-progress ticket c", m.notes[m.taskCursor].ID)
 	}
-	m.taskCursor = 0
+	m.taskCursor = len(m.notes) - 1 // done sorts last: ticket a
 	m.setNotes([]tasks.Task{{ID: "a", Status: "done"}, {ID: "b", Status: "todo"}})
 	if m.notes[m.taskCursor].ID != "a" {
 		t.Fatal("a reload must keep the user's selection")

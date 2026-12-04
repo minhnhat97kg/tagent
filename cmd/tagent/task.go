@@ -25,7 +25,7 @@ func cmdTask(args []string, stdout, stderr io.Writer) int {
 		return exitFailure
 	}
 	if withUsage := len(args) == 2 && args[0] == "ls" && args[1] == "--usage"; len(args) == 0 || (len(args) == 1 && args[0] == "ls") || withUsage {
-		for _, t := range tasks.List(scope) {
+		for _, t := range tasks.ByActivity(tasks.List(scope)) {
 			fmt.Fprintf(stdout, "%s\t%s\t%s\t%s", t.ID, t.Status, strings.Join(t.Assignees, ","), tasks.TitleOf(t.Title))
 			if withUsage {
 				u := ticketUsage(wd, scope, t)

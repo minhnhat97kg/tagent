@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"tagent/internal/config"
 	"tagent/internal/metrics"
 	"tagent/internal/quota"
 	"tagent/internal/tasks"
@@ -217,6 +218,9 @@ func (m Model) quotaGrid(ps map[string]quota.Provider) []string {
 	dim := lipgloss.NewStyle().Foreground(m.theme.TextMuted)
 	out := []string{dim.Render(fmt.Sprintf("%-7s %-7s %s", "", "5h", "7d"))}
 	for _, name := range []string{"Claude", "Codex"} {
+		if !config.UsageShown(name) {
+			continue
+		}
 		p := ps[name]
 		row := lipgloss.NewStyle().Foreground(m.theme.TextPrimary).Bold(true).Render(fmt.Sprintf("%-7s", name)) + " " + m.quotaCell(p.Five.Used) + "  " + m.quotaCell(p.Week.Used)
 		if p.Stale {
@@ -616,7 +620,7 @@ func (m Model) usageLines(width, rows int) []string {
 	left := rows - len(out) - 1 // the tokens row
 	chart := left >= 1
 	left -= b2i(chart)
-	if left >= 3 {
+	if left >= 3 && (config.UsageShown("Claude") || config.UsageShown("Codex")) {
 		q := quotaGet()
 		grid := m.quotaGrid(map[string]quota.Provider{"Claude": q.Claude, "Codex": q.Codex})
 		fits := true

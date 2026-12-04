@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"tagent/internal/config"
 	"tagent/internal/harnessusage"
 	"tagent/internal/metrics"
 	"tagent/internal/quota"
@@ -80,5 +81,12 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 	case "30":
 		days = 30
 	}
-	writeJSON(w, map[string]any{"dir": dir, "project": filepath.Base(tasks.MainRoot(dir)), "attention": attention, "now": now, "providers": []provider{{"Claude", q.Claude.Five.Used, q.Claude.Week.Used, q.Claude.Stale}, {"Codex", q.Codex.Five.Used, q.Codex.Week.Used, q.Codex.Stale}}, "harnesses": harnessusage.Rows(), "tokens": metrics.TokenWindow(state, time.Now(), days)})
+	providers := []provider{}
+	if config.UsageShown("Claude") {
+		providers = append(providers, provider{"Claude", q.Claude.Five.Used, q.Claude.Week.Used, q.Claude.Stale})
+	}
+	if config.UsageShown("Codex") {
+		providers = append(providers, provider{"Codex", q.Codex.Five.Used, q.Codex.Week.Used, q.Codex.Stale})
+	}
+	writeJSON(w, map[string]any{"dir": dir, "project": filepath.Base(tasks.MainRoot(dir)), "attention": attention, "now": now, "providers": providers, "harnesses": harnessusage.Rows(), "tokens": metrics.TokenWindow(state, time.Now(), days)})
 }

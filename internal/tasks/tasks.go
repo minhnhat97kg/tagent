@@ -533,3 +533,21 @@ func TitleOf(text string) string {
 	}
 	return strings.TrimRight(cut, " ,;:") + "…"
 }
+
+// ByActivity orders tickets for display: running first, then blocked, then
+// pending (todo), then done or closed. Tickets in one group keep their order.
+func ByActivity(list []Task) []Task {
+	rank := func(s string) int {
+		switch s {
+		case "done", "closed":
+			return 3
+		case "todo":
+			return 2
+		case "blocked":
+			return 1
+		}
+		return 0
+	}
+	sort.SliceStable(list, func(i, j int) bool { return rank(list[i].Status) < rank(list[j].Status) })
+	return list
+}

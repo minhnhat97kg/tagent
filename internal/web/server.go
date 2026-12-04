@@ -445,7 +445,7 @@ func (s *server) projectDir(r *http.Request) string {
 func (s *server) project(w http.ResponseWriter, r *http.Request) {
 	dir := s.projectDir(r)
 	s.boardDirs.Store(tasks.MainRoot(dir), true)
-	t := tasks.List(tasks.Scope(dir))
+	t := tasks.ByActivity(tasks.List(tasks.Scope(dir)))
 	if t == nil {
 		t = []tasks.Task{}
 	}

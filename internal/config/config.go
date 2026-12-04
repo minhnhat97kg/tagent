@@ -15,8 +15,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"tagent/internal/roles"
 	"tagent/internal/settings"
+	"time"
 
 	"tagent/internal/tmux"
 )
@@ -48,6 +50,32 @@ type Setting struct {
 	TUIOnly bool
 }
 
+// UsageShown reports whether the usage display includes provider ("Claude" or
+// "Codex"). Both the TUI and the web ask here, so one setting covers both.
+func UsageShown(provider string) bool {
+	usageCache.Lock()
+	defer usageCache.Unlock()
+	if v, ok := usageCache.v[provider]; ok && time.Since(usageCache.at[provider]) < 5*time.Second {
+		return v
+	}
+	shown := true
+	if s, ok := Find("@agent_usage_" + strings.ToLower(provider)); ok {
+		shown = Get(s) != "off"
+	}
+	if usageCache.v == nil {
+		usageCache.v, usageCache.at = map[string]bool{}, map[string]time.Time{}
+	}
+	usageCache.v[provider], usageCache.at[provider] = shown, time.Now()
+	return shown
+}
+
+// usageCache keeps UsageShown off tmux on every render frame.
+var usageCache struct {
+	sync.Mutex
+	v  map[string]bool
+	at map[string]time.Time
+}
+
 // Settings is what the settings screen shows: the few options worth
 // changing by hand, in display order.
 var Settings = []Setting{
@@ -70,6 +98,10 @@ var Settings = []Setting{
 	{Key: "@sidebar_notifications", Group: "Notifications", Label: "Desktop notifications", Kind: Bool, Default: "on"},
 	{Key: "@agent_notify_url", Group: "Notifications", Label: "Phone push URL", Kind: Text,
 		Help: "Phone alerts and task-status updates: ntfy or plain-text POST webhook URL; empty = off"},
+	{Key: "@agent_usage_claude", Group: "Usage", Label: "Show Claude usage", Kind: Bool, Default: "on",
+		Help: "the 5h/7d quota in the TUI Usage card and the web Overview"},
+	{Key: "@agent_usage_codex", Group: "Usage", Label: "Show Codex usage", Kind: Bool, Default: "on",
+		Help: "turn off if you no longer use codex"},
 	{Key: "@agent_web", Group: "Web", Label: "Web UI", Kind: Bool, Default: "off",
 		Help: "serve the browser UI from the background process; takes effect after `tagent reload`; URL in `tmux show -gv @agent_web_url`"},
 	{Key: "@agent_web_addr", Group: "Web", Label: "Web address", Kind: Text, Default: "127.0.0.1:7777",

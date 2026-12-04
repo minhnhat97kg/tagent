@@ -215,6 +215,7 @@ func (m *Model) setNotes(notes []tasks.Task) {
 	if m.taskCursor >= 0 && m.taskCursor < len(m.notes) {
 		id = m.notes[m.taskCursor].ID
 	}
+	notes = tasks.ByActivity(slices.Clone(notes))
 	m.notes = notes
 	if i := slices.IndexFunc(notes, func(t tasks.Task) bool { return t.ID == id }); id != "" && i >= 0 {
 		m.taskCursor = i
