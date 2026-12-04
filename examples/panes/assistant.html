@@ -159,7 +159,10 @@ let kokoro = null, voice = "đang tải Kokoro…" // shown in the status line, 
 import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm")
   .then(m => m.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8", device: "wasm", progress_callback: p => { if (p.file?.endsWith(".onnx") && p.progress) voice = `đang tải Kokoro ${Math.round(p.progress)}%` } }))
   .then(k => { kokoro = k; voice = "Kokoro sẵn sàng" }, e => { voice = "không tải được Kokoro: " + e.message })
-const hush = () => { speechSynthesis.cancel(); if (audio) { audio.pause(); audio.onended() } }
+const hush = () => { speechSynthesis.cancel(); audio?.stop() }
+// browsers only let audio start after a click or key press in this frame; resume on each one
+const actx = new AudioContext()
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => actx.resume())
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
 function say(text) {
@@ -176,12 +179,16 @@ function say(text) {
     if (kokoro && !VIET.test(text.normalize("NFC"))) {
       try {
         const wav = await kokoro.generate(text, { voice: "af_heart" })
-        const a = new Audio(URL.createObjectURL(wav.toBlob()))
-        a.onended = () => { URL.revokeObjectURL(a.src); end() }
+        if (actx.state !== "running") { voice = "bấm vào khung để bật tiếng"; return silent() }
+        const buf = actx.createBuffer(1, wav.audio.length, wav.sampling_rate)
+        buf.copyToChannel(wav.audio, 0)
+        const a = actx.createBufferSource()
+        a.buffer = buf; a.connect(actx.destination); a.onended = end
         // stretch the estimated mouth timeline over the real audio length
-        a.onplaying = () => { rate = ((syl.at(-1)?.t || 0) + SYL) / (wav.audio.length / wav.sampling_rate); start() }
-        audio = a
-        return await a.play()
+        rate = ((syl.at(-1)?.t || 0) + SYL) / buf.duration
+        audio = a; start(); a.start()
+        voice = `Kokoro đang đọc ${buf.duration.toFixed(1)}s`
+        return
       } catch (e) { audio = null; voice = "Kokoro lỗi: " + e.message } // fall back to the browser voice
     }
     const u = new SpeechSynthesisUtterance(text)
