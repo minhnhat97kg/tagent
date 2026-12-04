@@ -158,9 +158,16 @@ let muted = false, q = Promise.resolve(), audio = null, rate = 1
 const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
 const hush = () => { speechSynthesis.cancel(); audio?.stop() }
 // browsers only let audio start after a click or key press in this frame; resume on each one
-const actx = new AudioContext()
+let actx = new AudioContext()
 if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web Audio is silent in silent mode otherwise
-for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS addEventListener(ev, () => actx.resume())
+// iOS can leave a context dead (locked at load, output device switched): replace it inside the gesture
+function unlock() {
+  if (actx.state === "running") return
+  actx.close().catch(() => {}); actx = new AudioContext()
+  actx.resume()
+  const s = actx.createBufferSource(); s.buffer = actx.createBuffer(1, 1, 22050); s.connect(actx.destination); s.start() // old iOS wants a sound started
+}
+for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS addEventListener(ev, unlock)
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#~|]|^>/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
 // chunks: sentences, and the comma parts of long ones
