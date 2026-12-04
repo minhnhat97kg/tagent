@@ -219,7 +219,14 @@ async function ensureAgent(saved) {
   agentPane = a.pane
   await save({ ...saved, pane: agentPane })
 }
+// temporary: voice diagnostics, written to the pane's data file when they change
+let lastDiag = ""
+async function diag() {
+  const d = JSON.stringify({ voice, audio: actx.state, muted, speaking, kokoro: !!kokoro, vi: speechSynthesis?.getVoices().filter(v => v.lang.startsWith("vi")).length, ua: navigator.userAgent })
+  if (d !== lastDiag) { lastDiag = d; await save({ ...await api("/api/ext/assistant/data"), diag: JSON.parse(d) }) }
+}
 async function poll() {
+  diag().catch(() => {})
   if (!agentPane) return
   try {
     const r = await api(`/api/agents/${encodeURIComponent(agentPane)}/transcript` + (cursor ? `?after=${encodeURIComponent(cursor)}` : ""))
