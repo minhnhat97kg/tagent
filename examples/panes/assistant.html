@@ -225,7 +225,7 @@ function say(text) {
 }
 
 // ---- agent ----
-let agentPane = null, cursor = null, primed = false
+let agentPane = null, cursor = null, primed = false, fresh = false
 const save = d => api("/api/ext/assistant/data", { method: "PUT", body: d }).catch(() => {})
 async function ensureAgent(saved) {
   const { agents, projects } = await api("/api/state")
@@ -236,7 +236,7 @@ async function ensureAgent(saved) {
     const home = /^\/(Users|home)\/[^/]+$/
     const cwd = saved.cwd || projects.find(p => p.endsWith("/tagent")) || projects.find(p => !home.test(p))
     const { pane } = await api("/api/agents", { method: "POST", body: { name: NAME, cwd, prompt: PERSONA } })
-    a = { pane }; primed = true // a new agent: speak its greeting
+    a = { pane }; primed = fresh = true // a new agent: speak its greeting
   }
   agentPane = a.pane
   await save({ ...saved, pane: agentPane })
@@ -244,18 +244,21 @@ async function ensureAgent(saved) {
 async function poll() {
   if (!agentPane) return
   try {
-    const r = await api(`/api/agents/${encodeURIComponent(agentPane)}/transcript` + (cursor ? `?after=${encodeURIComponent(cursor)}` : ""))
+    const sent = cursor
+    const r = await api(`/api/agents/${encodeURIComponent(agentPane)}/transcript` + (sent ? `?after=${encodeURIComponent(sent)}` : ""))
     if (r.reset) { cursor = null; primed = false }
     const items = r.items || []
     if (r.cursor) cursor = r.cursor
-    // the first read only skips history: an existing agent's old replies are not spoken again
-    if (primed) items.filter(i => i.role === "assistant" && i.text).forEach(i => sentences(i.text).forEach(say)) // one request per sentence: speech starts sooner
-    primed = true
+    // a read is trusted if it gave a cursor, or it was the first read of an empty transcript; an unreadable read (2s timeout) or a cursor-less read of old history is not
+    const ok = !r.unreadable && (!!r.cursor || (!sent && !items.length))
+    // the first read only skips history: old replies are spoken only from a read that started at a cursor, or into an empty transcript (new agent greeting)
+    if (primed && ok && (sent || fresh)) items.filter(i => i.role === "assistant" && i.text).forEach(i => sentences(i.text).forEach(say)) // one request per sentence: speech starts sooner
+    if (ok) { primed = true; fresh = !cursor }
     st(`agent ${agentPane} · ${r.status}${actx.state === "running" ? "" : " · chạm vào khung để bật tiếng"}`)
   } catch (e) {
     st("lỗi: " + e.message)
     // the agent's pane is gone (closed/killed): find or create it again
-    if (/not an agent pane/.test(e.message)) { agentPane = null; cursor = null; await ensureAgent(await api("/api/ext/assistant/data").catch(() => ({})) || {}).catch(err => st("lỗi: " + err.message)) }
+    if (/not an agent pane/.test(e.message)) { agentPane = null; cursor = null; primed = false; await ensureAgent(await api("/api/ext/assistant/data").catch(() => ({})) || {}).catch(err => st("lỗi: " + err.message)) }
   }
 }
 $("f").onsubmit = async e => {
