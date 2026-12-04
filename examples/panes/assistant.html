@@ -255,13 +255,16 @@ async function loadLive2DModel() {
   json.url = L2D_DIR + "AmikaV4.model3.json" // file names in the json resolve against it
   json.FileReferences.Motions = { // the json lists two; the library plays "Idle" by itself while nothing else runs
     ...json.FileReferences.Motions,
-    Idle: Array.from({ length: 15 }, (_, i) => ({ File: `idle${i + 1}.motion3.json` })),
+    Idle: [...Array.from({ length: 15 }, (_, i) => ({ File: `idle${i + 1}.motion3.json` })), ...clips("casual_neutral")],
     Laugh: clips("casual_laughing"), Sigh: clips("casual_sad"),
+    // random gesture while a sentence is spoken (lip sync is set after the motions, so it stays)
+    Gesture: ["polite_smile", "casual_playful", "casual_very_happy", "casual_caring", "casual_happy", "casual_surprise", "casual_relieved", "serious_neutral"].flatMap(clips),
     Breath: ["breathy1.1", "breathy1111"].map(n => ({ File: n + ".motion3.json" })),
   }
   if (!window.PIXI?.live2d) { l2dSay("đang tải thư viện…"); for (const src of L2D_LIBS) await loadScript(src) }
   if (!l2d) {
-    l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, key: null }
+    // backing store at device pixels (Pixi defaults to 1x, which looks blurry on phones); capped at 3 for speed
+    l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true, antialias: true, resolution: Math.min(devicePixelRatio || 1, 3) }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, gestureAt: 0, key: null }
     addEventListener("resize", () => l2d.fit?.())
   }
   const L = l2d
@@ -280,12 +283,14 @@ async function loadLive2DModel() {
   L.app.stage.addChild(model)
   L.fit = () => { model.scale.set(1); model.anchor.set(0.5, 0.5); model.scale.set(Math.min(innerWidth / model.width, innerHeight / model.height) * 0.9); model.position.set(innerWidth / 2, innerHeight / 2) }
   L.fit()
+  for (const ev of ["pointerdown", "pointermove"]) addEventListener(ev, e => model.focus(e.clientX, e.clientY)) // gaze follows the finger or mouse
   const core = model.internalModel.coreModel
   const setP = (id, v) => { if (core.getParameterIndex(id) >= 0) core.setParameterValueById(id, v) }
   model.internalModel.on("beforeModelUpdate", () => { // after the motions, before the frame: our values win
     const now = performance.now()
     if (now > L.blinkAt) { L.blinkEnd = now + 140; L.blinkAt = now + 2500 + Math.random() * 2500 } // the model has no blink group
     if (now < L.blinkEnd) { setP("ParamEyeLOpen", 0); setP("ParamEyeROpen", 0) }
+    if (speaking && now > L.gestureAt) { L.gestureAt = now + 3000 + Math.random() * 3000; model.motion("Gesture", undefined, 2) } // a random clip every 3-6 s; priority 2 yields to the cue clips (3)
     setP("ParamBreath", (Math.sin(now / 1000 * 1.6) + 1) / 2)
     // lip sync: loudness of the server voice; the browser voice has no audio to read, so the mouth opens on the syllables
     let open = 0
