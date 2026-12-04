@@ -74,7 +74,7 @@ let look = { x: 0, y: 0 }, lookNow = { x: 0, y: 0 }, nextLook = 1, gesture = nul
 const eyes = new THREE.Object3D(); scene.add(eyes)
 // each gesture: seconds, and bone rotations to add at weight w (0→1→0). VRM1 axes
 const GESTURES = {
-  nod:     [1.2, (add, w, p) => add("head", Math.sin(p * Math.PI * 4) * 0.18 * w, 0, 0)],
+  nod:     [0.9, (add, w, p) => add("head", Math.sin(p * Math.PI) * 0.07 * w, 0, 0)], // one small dip
   tilt:    [2.5, (add, w) => add("head", 0, 0, 0.22 * w)],
 }
 const BONES = ["head", "neck", "leftUpperArm", "rightUpperArm"]
@@ -102,7 +102,7 @@ function animate(dt, t) {
   }
   if (gesture) {
     const [len, fn] = gesture, p = (gestureT += dt) / len
-    if (p >= 1) { gesture = null; nextGesture = speaking ? 1 + Math.random() * 2 : 4 + Math.random() * 6 }
+    if (p >= 1) { gesture = null; nextGesture = speaking ? 5 + Math.random() * 5 : 8 + Math.random() * 10 }
     else fn(add, THREE.MathUtils.smoothstep(Math.min(p, 1 - p), 0, 0.25), p)
   }
   for (const b of BONES) {
