@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"tagent/internal/config"
-	"tagent/internal/harnessusage"
 	"tagent/internal/metrics"
 	"tagent/internal/quota"
 	"tagent/internal/tasks"
@@ -38,7 +37,7 @@ func (s *server) quota() quota.Snapshot {
 	if s.deps.quota != nil {
 		return s.deps.quota()
 	}
-	return quota.Get()
+	return metrics.Usage.Quota()
 }
 
 func (s *server) overview(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +50,7 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 	sessions := s.sessions()
 	refresh := s.deps.refresh
 	if refresh == nil {
-		refresh = metrics.RefreshOrRead
+		refresh = metrics.Usage.Refresh
 	}
 	state := refresh(scope, sessions)
 	panes := []tmux.PaneInfo{}
@@ -88,5 +87,5 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 	if config.UsageShown("Codex") {
 		providers = append(providers, provider{"Codex", q.Codex.Five.Used, q.Codex.Week.Used, q.Codex.Stale})
 	}
-	writeJSON(w, map[string]any{"dir": dir, "project": filepath.Base(tasks.MainRoot(dir)), "attention": attention, "now": now, "providers": providers, "harnesses": harnessusage.Rows(), "tokens": metrics.TokenWindow(state, time.Now(), days)})
+	writeJSON(w, map[string]any{"dir": dir, "project": filepath.Base(tasks.MainRoot(dir)), "attention": attention, "now": now, "providers": providers, "harnesses": metrics.Usage.Rows(), "tokens": metrics.TokenWindow(state, time.Now(), days)})
 }

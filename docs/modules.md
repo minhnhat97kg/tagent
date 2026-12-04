@@ -68,7 +68,7 @@ These are tracked for later slices of the refactor, not enforced yet:
 - `tasks` calls `tmux`, `notify` and `ummem` directly; `board/discover.go`
   calls `tmux.QuerySessions` directly. These should go through small
   interfaces.
-- Usage data is split across `usage`, `harnessusage`, `quota` and `metrics`.
+- Usage reads go through one interface, `metrics.UsageSource` (`metrics.Usage`).
 - Two memory stores exist: `memgraph` and `ummem`. `docs/ummem.md` treats
   `ummem` as canonical; `memgraph` is untouched by this refactor.
 - `cmd/tagent` holds about 5.5k lines of logic that belongs in `internal/`

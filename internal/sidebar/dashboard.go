@@ -37,7 +37,7 @@ func (m Model) metricRefreshCmd() tea.Cmd {
 		if scope == "" {
 			return metricMsg{}
 		}
-		state := metrics.RefreshOrRead(scope, sessions)
+		state := metrics.Usage.Refresh(scope, sessions)
 		return metricMsg{Scope: scope, State: state}
 	}
 }
@@ -604,7 +604,7 @@ func (m Model) defaultGeometry() dashGeom {
 }
 
 // quotaGet reads the provider quotas; tests stub it so the golden does not depend on this machine.
-var quotaGet = quota.Get
+var quotaGet = func() quota.Snapshot { return metrics.Usage.Quota() }
 
 // usageLines is the Usage card body for rows body rows: what runs now, then the
 // provider quotas, tokens today and the sparkline. Now and tokens always show;

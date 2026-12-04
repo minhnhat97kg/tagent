@@ -23,7 +23,7 @@ func cmdStats(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: tagent stats [ls|clear]")
 		return exitUsage
 	}
-	for _, s := range metrics.SessionList(metrics.Read(scope)) {
+	for _, s := range metrics.SessionList(metrics.Usage.State(scope)) {
 		tokens := "—"
 		if s.HasUsage {
 			tokens = fmt.Sprint(s.Usage.Total)

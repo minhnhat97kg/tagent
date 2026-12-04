@@ -5,9 +5,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"tagent/internal/metrics"
 
 	"tagent/internal/agents"
-	"tagent/internal/harnessusage"
 	"tagent/internal/quota"
 	"tagent/internal/routing"
 	"tagent/internal/tmux"
@@ -53,7 +53,7 @@ func tierNow(list []agents.Agent) map[string]string {
 			}
 			snap = quotaGet()
 		}
-		c, err := rc.Select(a.Tier, snap, harnessusage.Read)
+		c, err := rc.Select(a.Tier, snap, metrics.Usage.Harness)
 		if err != nil {
 			out[a.Tier] = "no candidate (" + err.Error() + ")"
 			continue

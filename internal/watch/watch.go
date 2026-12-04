@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"tagent/internal/configui"
+	"tagent/internal/metrics"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -245,7 +246,7 @@ func load(selected string) snapshot {
 		if out, ok := tmux.RunTmux("capture-pane", "-p", "-e", "-t", sel.PaneID); ok {
 			snap.preview = screenLines(out)
 		}
-		snap.tokens, snap.hasTok = usage.ForSession(sel.SessionID)
+		snap.tokens, snap.hasTok = metrics.Usage.Tokens(sel.SessionID)
 		if sel.PromptIsResponse && !sel.Status.IsActive() {
 			snap.summary, _ = sidebar.Summary(sel.Prompt, sidebar.AvatarConfigFromTmux())
 		}

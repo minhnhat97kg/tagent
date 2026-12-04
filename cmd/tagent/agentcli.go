@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"tagent/internal/metrics"
 	"text/tabwriter"
 	"time"
 
@@ -657,7 +658,7 @@ func cmdTokens(stdout io.Writer) int {
 	for _, s := range tmux.QuerySessions() {
 		for _, win := range s.Windows {
 			for _, p := range win.Panes {
-				t, ok := usage.ForSession(p.SessionID)
+				t, ok := metrics.Usage.Tokens(p.SessionID)
 				if !ok {
 					continue
 				}

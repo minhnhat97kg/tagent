@@ -3,9 +3,9 @@ package web
 import (
 	"net/http"
 	"sort"
+	"tagent/internal/metrics"
 	"time"
 
-	"tagent/internal/harnessusage"
 	"tagent/internal/quota"
 	"tagent/internal/roles"
 	"tagent/internal/routing"
@@ -117,7 +117,7 @@ func (s *server) routingState(dir string) routingView {
 		if t.UsedBy == nil {
 			t.UsedBy = []string{}
 		}
-		cands, _ := cfg.Candidates(name, snap, harnessusage.Read)
+		cands, _ := cfg.Candidates(name, snap, metrics.Usage.Harness)
 		for _, c := range cands {
 			rc := routingCandidate{Ref: c.Ref, Effort: c.Effort, State: c.State, Why: c.Why, Used: c.Used, Spilled: c.State == "exhausted"}
 			if c.Until != 0 {
@@ -128,7 +128,7 @@ func (s *server) routingState(dir string) routingView {
 			}
 			t.Candidates = append(t.Candidates, rc)
 		}
-		if choice, err := cfg.Select(name, snap, harnessusage.Read); err != nil {
+		if choice, err := cfg.Select(name, snap, metrics.Usage.Harness); err != nil {
 			t.Reason = err.Error()
 		} else {
 			t.Selected, t.Reason = choice.Ref, choice.Reason

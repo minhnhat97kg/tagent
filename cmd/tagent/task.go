@@ -586,5 +586,5 @@ func ticketUsage(wd, scope string, t tasks.Task) metrics.TicketUsage {
 		cfg = c
 	}
 	events, _ := tasks.ReadEvents(scope, 0)
-	return metrics.TicketUsageOf(metrics.Read(scope), t, cfg, events, time.Now().UTC())
+	return metrics.TicketUsageOf(metrics.Usage.State(scope), t, cfg, events, time.Now().UTC())
 }

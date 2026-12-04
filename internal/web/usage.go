@@ -33,7 +33,7 @@ func (s *server) ticketUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	refresh := s.deps.refresh
 	if refresh == nil {
-		refresh = metrics.RefreshOrRead
+		refresh = metrics.Usage.Refresh
 	}
 	u := metrics.TicketUsageOf(refresh(scope, s.sessions()), t, cfg, events, time.Now().UTC())
 	if u.Jobs == nil {

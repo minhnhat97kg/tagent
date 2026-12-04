@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"tagent/internal/harnessusage"
+	"tagent/internal/metrics"
 	"tagent/internal/quota"
 	"tagent/internal/routing"
 	"tagent/internal/tasks"
@@ -12,7 +12,7 @@ import (
 )
 
 // quotaGet is the provider quota a tier role routes by; tests replace it.
-var quotaGet = quota.Get
+var quotaGet = func() quota.Snapshot { return metrics.Usage.Quota() }
 
 // route picks the harness and model of a tier role for this dispatch. A step's own
 // model wins over quota: it keeps the tier's first candidate harness. A pick that
@@ -26,7 +26,7 @@ func route(a *Action, r tasks.Role, stepModel string) {
 		c.Model = stepModel
 		a.Route = "step model"
 	} else if err == nil {
-		c, err = cfg.Select(r.Tier, quotaGet(), harnessusage.Read)
+		c, err = cfg.Select(r.Tier, quotaGet(), metrics.Usage.Harness)
 		a.Route = "tier " + r.Tier
 		if c.Reason != "" {
 			a.Route += ": " + c.Reason + " -> " + c.Harness + ":" + c.Model

@@ -220,7 +220,7 @@ func excerpt(body string) string {
 // roleTokens is what role has used on the ticket, summed over its recorded runs.
 func roleTokens(scope, task, role string) int64 {
 	var n int64
-	for _, r := range metrics.RunsOf(metrics.Read(scope), task) {
+	for _, r := range metrics.RunsOf(metrics.Usage.State(scope), task) {
 		if r.Agent != role {
 			continue
 		}
