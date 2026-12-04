@@ -179,10 +179,10 @@ let made = Promise.resolve() // synthesis runs ahead of playback, one chunk at a
 function say(text) {
   text = clean(text); if (!text) return
   const spoken = text.replace(/<(laugh|breath|sigh)>/g, "") // the tags are for the server voice only
-  $("sub").textContent = spoken
   const wav = made.then(() => api("/api/tts", { method: "POST", body: { text } })).then(r => r.wav)
   made = wav.catch(() => {}) // a failure surfaces when the chunk's turn to play comes
   q = q.then(() => new Promise(async res => {
+    $("sub").textContent = spoken // when its turn comes: all chunks arrive at once, the last one would hide the rest
     const syl = visemes(spoken)
     let timer
     const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true; feel = text.match(/<(laugh|sigh)>/)?.[1] }
