@@ -152,13 +152,9 @@ function viseme() {
   return p < 0.85 ? s.shapes[Math.floor(p / 0.85 * s.shapes.length)] : null // closed between syllables
 }
 let muted = false, q = Promise.resolve(), audio = null, rate = 1
-// Kokoro (female voice) for English text; it cannot read Vietnamese, which stays on the browser voice.
-// ponytail: synthesis runs on the main thread (avatar stalls while it works); move to a Worker if that bothers
+// Kokoro (female voice) for English text, synthesized on the server (an iPad cannot): see examples/panes/tts.
+// It cannot read Vietnamese, which stays on the browser voice.
 const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
-let kokoro = null, voice = "đang tải Kokoro…" // shown in the status line, which poll() rewrites
-import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm")
-  .then(m => m.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8", device: "wasm", progress_callback: p => { if (p.file?.endsWith(".onnx") && p.progress) voice = `đang tải Kokoro ${Math.round(p.progress)}%` } }))
-  .then(k => { kokoro = k; voice = "Kokoro sẵn sàng" }, e => { voice = "không tải được Kokoro: " + e.message })
 const hush = () => { speechSynthesis.cancel(); audio?.stop() }
 // browsers only let audio start after a click or key press in this frame; resume on each one
 const actx = new AudioContext()
@@ -177,22 +173,16 @@ function say(text) {
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent()
-    if (kokoro && !VIET.test(text.normalize("NFC"))) {
+    if (!VIET.test(text.normalize("NFC")) && actx.state === "running") {
       try {
-        voice = "Kokoro đang tạo giọng…"; await diag().catch(() => {}); await new Promise(r => setTimeout(r, 50))
-        const t0 = performance.now()
-        const wav = await kokoro.generate(text, { voice: "af_heart" })
-        if (actx.state !== "running") { voice = "bấm vào khung để bật tiếng"; return silent() }
-        const buf = actx.createBuffer(1, wav.audio.length, wav.sampling_rate)
-        buf.copyToChannel(wav.audio, 0)
+        const { wav } = await api("/api/tts", { method: "POST", body: { text } })
+        const buf = await actx.decodeAudioData(Uint8Array.from(atob(wav), c => c.charCodeAt(0)).buffer)
         const a = actx.createBufferSource()
         a.buffer = buf; a.connect(actx.destination); a.onended = end
         // stretch the estimated mouth timeline over the real audio length
         rate = ((syl.at(-1)?.t || 0) + SYL) / buf.duration
-        audio = a; start(); a.start()
-        voice = `Kokoro đọc ${buf.duration.toFixed(1)}s, tạo mất ${((performance.now() - t0) / 1000).toFixed(1)}s, đỉnh ${wav.audio.reduce((m, x) => Math.max(m, Math.abs(x)), 0).toFixed(2)}`
-        return
-      } catch (e) { audio = null; voice = "Kokoro lỗi: " + e.message } // fall back to the browser voice
+        audio = a; start(); return a.start()
+      } catch (e) { audio = null; st("giọng Kokoro lỗi: " + e.message) } // fall back to the browser voice
     }
     const u = new SpeechSynthesisUtterance(text)
     u.lang = VIET.test(text.normalize("NFC")) ? "vi-VN" : "en-US"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null
@@ -222,14 +212,7 @@ async function ensureAgent(saved) {
   agentPane = a.pane
   await save({ ...saved, pane: agentPane })
 }
-// temporary: voice diagnostics, written to the pane's data file when they change
-let lastDiag = ""
-async function diag() {
-  const d = JSON.stringify({ voice, audio: actx.state, muted, speaking, kokoro: !!kokoro, vi: speechSynthesis?.getVoices().filter(v => v.lang.startsWith("vi")).length, ua: navigator.userAgent })
-  if (d !== lastDiag) { lastDiag = d; await save({ ...await api("/api/ext/assistant/data"), diag: JSON.parse(d) }) }
-}
 async function poll() {
-  diag().catch(() => {})
   if (!agentPane) return
   try {
     const r = await api(`/api/agents/${encodeURIComponent(agentPane)}/transcript` + (cursor ? `?after=${encodeURIComponent(cursor)}` : ""))
@@ -239,7 +222,7 @@ async function poll() {
     // the first read only skips history: an existing agent's old replies are not spoken again
     if (primed) items.filter(i => i.role === "assistant" && i.text).forEach(i => say(i.text))
     primed = true
-    st(`agent ${agentPane} · ${r.status} · ${voice}`)
+    st(`agent ${agentPane} · ${r.status}`)
   } catch (e) {
     st("lỗi: " + e.message)
     // the agent's pane is gone (closed/killed): find or create it again

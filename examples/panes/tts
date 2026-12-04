@@ -1,0 +1,17 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.10,<3.14"
+# dependencies = ["kokoro-onnx", "soundfile"]
+# ///
+# Kokoro TTS for POST /api/tts: text on stdin, WAV on stdout. Copy to <tagent config dir>/tts (chmod +x).
+# Model files from github.com/thewh1teagle/kokoro-onnx releases (model-files-v1.0) go in ~/.cache/kokoro.
+# ponytail: loads the model on every call (about a second); keep a server running if that is too slow.
+import io, pathlib, sys
+import soundfile
+from kokoro_onnx import Kokoro
+
+d = pathlib.Path.home() / ".cache/kokoro"
+samples, rate = Kokoro(str(d / "kokoro-v1.0.onnx"), str(d / "voices-v1.0.bin")).create(sys.stdin.read(), voice="af_heart", lang="en-us")
+out = io.BytesIO()
+soundfile.write(out, samples, rate, format="WAV", subtype="PCM_16")
+sys.stdout.buffer.write(out.getvalue())
