@@ -35,7 +35,7 @@ import * as THREE from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm"
 
-const AGENT = "Claude API", MODEL = "haiku", NAME = "assistant"   // đổi harness/model ở đây
+const NAME = "assistant"   // harness/model: theo mặc định của tagent
 const DEFAULT_VRM = "https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/vroid/stable/AvatarSample_A.vrm"
 const PERSONA = `Bạn là trợ lý giọng nói của tôi, hiển thị bằng avatar 3D. Mọi câu trả lời của bạn được đọc to bằng giọng nói, nên: nói tiếng Việt, tối đa 2 câu ngắn, văn nói tự nhiên, không markdown, không code block, không danh sách. Tôi sẽ giao việc cho bạn: nếu là việc cần làm lâu, hãy tạo task bằng tool task_add của tagent (nếu có) rồi xác nhận ngắn gọn; việc nhỏ thì tự làm luôn. Khi xong, báo kết quả bằng một câu. Bây giờ hãy chào tôi một câu.`
 const $ = id => document.getElementById(id)
@@ -118,7 +118,7 @@ async function ensureAgent(saved) {
     // not the home dir (the server's default): claude asks to trust it every time, and the typed prompt answers "No, exit"
     const home = /^\/(Users|home)\/[^/]+$/
     const cwd = saved.cwd || projects.find(p => p.endsWith("/tagent")) || projects.find(p => !home.test(p))
-    const { pane } = await api("/api/agents", { method: "POST", body: { agent: AGENT, model: MODEL, name: NAME, cwd, prompt: PERSONA } })
+    const { pane } = await api("/api/agents", { method: "POST", body: { name: NAME, cwd, prompt: PERSONA } })
     a = { pane }; primed = true // a new agent: speak its greeting
   }
   agentPane = a.pane
