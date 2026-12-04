@@ -18,7 +18,8 @@ import (
 )
 
 // A harness registered once in roles is seen by every consumer that reads the
-// registry: names, install, theme, tmux labels, screen scraper and routing.
+// registry: names, install, theme, tmux labels, screen scraper, routing and spawn.
+// Compile-time Register, not yml: see .tasks/plans/178.md.
 func TestRegisteredHarnessSeenByAllConsumers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	const name = "fake-all"
@@ -27,6 +28,7 @@ func TestRegisteredHarnessSeenByAllConsumers(t *testing.T) {
 		Quota:      "fakeq",
 		Color:      "agent_codex",
 		EffortArgs: []string{"--effort", "{effort}"},
+		Spawn:      roles.SpawnSpec{SystemPrompt: "--fake-prompt"},
 		Install: roles.InstallSpec{
 			Detect: []string{".fake-all"},
 			Instr:  ".fake-all/AGENTS.md",
@@ -45,6 +47,9 @@ func TestRegisteredHarnessSeenByAllConsumers(t *testing.T) {
 	}
 	if !slices.Contains(install.Names(), name) {
 		t.Errorf("install: Names = %v, missing %s", install.Names(), name)
+	}
+	if got := roles.SpawnFor(roles.Harness(name)).SystemPrompt; got != "--fake-prompt" {
+		t.Errorf("spawn: SpawnFor(Harness(%s)).SystemPrompt = %q, want --fake-prompt", name, got)
 	}
 
 	th := sidebar.DefaultTheme()
@@ -81,6 +86,12 @@ func TestRegisteredHarnessSeenByAllConsumers(t *testing.T) {
 // roles.legacyHarnesses), and pi has no agents directory at all.
 func TestSpawnArgvPerHarness(t *testing.T) {
 	tmp := regexp.MustCompile(`(/tmp|/var/folders)/[^ '\n]*`)
+	// A registered harness goes through the same spawn path as a built-in one.
+	undo := roles.Register(roles.HarnessSpec{
+		Name:  "fake-all",
+		Spawn: roles.SpawnSpec{SystemPrompt: "--fake-prompt"},
+	})
+	defer undo()
 	for _, tc := range []struct {
 		harness string
 		native  bool
@@ -92,6 +103,7 @@ func TestSpawnArgvPerHarness(t *testing.T) {
 		{"opencode", false, "opencode"},
 		{"codex", false, `env CODEX_HOME=<tmp> codex -c 'developer_instructions="Review carefully."'`},
 		{"pi", false, "pi --no-skills --append-system-prompt 'Your role is reviewer. Follow these instructions:\n\nReview carefully.'"},
+		{"fake-all", false, "fake-all --fake-prompt 'Your role is reviewer. Follow these instructions:\n\nReview carefully.'"},
 	} {
 		name := tc.harness + map[bool]string{true: "/native", false: "/app-owned"}[tc.native]
 		t.Run(name, func(t *testing.T) {
