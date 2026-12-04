@@ -14,6 +14,7 @@ import (
 	"tagent/internal/routing"
 	"tagent/internal/scrape"
 	"tagent/internal/sidebar"
+	"tagent/internal/spawn"
 	"tagent/internal/tmux"
 )
 
@@ -79,7 +80,7 @@ func TestRegisteredHarnessSeenByAllConsumers(t *testing.T) {
 	}
 }
 
-// The launch command spawnAgent builds per harness, pinned before the spawn
+// The launch command spawn.Agent builds per harness, pinned before the spawn
 // switches move into the registry. Native: the role file sits in the harness's
 // own agents directory. App-owned: instructions come from .tasks/agents.
 // Codex has no native case: its agents directory is not read (not in
@@ -125,7 +126,7 @@ func TestSpawnArgvPerHarness(t *testing.T) {
 			fake.Set("$1", "display-message", "-t", "%1", "-p", "#{session_id}")
 			fakeProjectSession(fake, tree)
 			restore := tmux.SetRunner(fake)
-			_, _, _ = spawnAgent(spawnOpts{Agent: tc.harness, Role: "reviewer", ConfigDir: main, Cwd: tree})
+			_, _, _ = spawn.Agent(spawn.Opts{Agent: tc.harness, Role: "reviewer", ConfigDir: main, Cwd: tree})
 			restore()
 			var command string
 			for _, call := range fake.Calls() {

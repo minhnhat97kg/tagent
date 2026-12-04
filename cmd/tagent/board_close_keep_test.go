@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"tagent/internal/board"
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 	"testing"
@@ -20,7 +21,7 @@ func TestDoneCloseKeepsPanesOfKeptWorktree(t *testing.T) {
 	t.Setenv("GIT_COMMITTER_EMAIL", "test@test")
 	repo := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"commit", "--allow-empty", "-qm", "baseline"}} {
-		if _, err := git(repo, args...); err != nil {
+		if _, err := spawn.Git(repo, args...); err != nil {
 			t.Fatal(err)
 		}
 	}

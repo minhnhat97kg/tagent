@@ -1,4 +1,4 @@
-package main
+package spawn
 
 import (
 	"bytes"
@@ -32,12 +32,12 @@ func codexBase(env []string) string {
 	return filepath.Join(home, ".codex")
 }
 
-// codexRoleHome builds the CODEX_HOME of one codex launch: the user's config.toml
+// CodexRoleHome builds the CODEX_HOME of one codex launch: the user's config.toml
 // (without its MCP servers when the role selects them), the selected skills and
 // servers, and a link to the user's login. A launch with no selection gets an
 // empty skills dir, so the user's own skills are not loaded. Nothing in base is written.
 // ponytail: one directory per launch, never removed; prune if the board dir grows.
-func codexRoleHome(o spawnOpts, boardRole, base string) (string, error) {
+func CodexRoleHome(o Opts, boardRole, base string) (string, error) {
 	rc, name, err := roleContext(o, boardRole)
 	if err != nil {
 		return "", err
@@ -86,7 +86,7 @@ func codexRoleHome(o spawnOpts, boardRole, base string) (string, error) {
 
 // codexSkills fills dir with links to the selected library skills. Without a
 // selection dir stays empty: codex loads nothing from the user's own skills.
-func codexSkills(o spawnOpts, selected *[]string, dir string) error {
+func codexSkills(o Opts, selected *[]string, dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
@@ -112,8 +112,8 @@ func codexSkills(o spawnOpts, selected *[]string, dir string) error {
 // codexServers resolves names like any other launch (approval included) and
 // rewrites them for config.toml. A "${VAR}" reference is passed by name through
 // env_vars, so tagent never writes its value.
-func codexServers(o spawnOpts, names []string) (map[string]any, error) {
-	b, err := mcpConfig(o.ConfigDir, names, o.BrowserProfile)
+func codexServers(o Opts, names []string) (map[string]any, error) {
+	b, err := MCPConfig(o.ConfigDir, names, o.BrowserProfile)
 	if err != nil {
 		return nil, err
 	}

@@ -14,8 +14,10 @@ rank 8  web, watch, configui       front ends: HTTP/WebSocket, TUI watcher, sett
 rank 7  sidebar                    Bubble Tea TUI
 rank 6  scrape                     pane/transcript scraping; feeds TUI and web
 rank 5  schedule                   scheduled jobs that drive the board
-rank 4  board, agents              board dispatcher; agent helpers
-rank 3  routing, metrics           harness routing; cost/metrics aggregation
+rank 4  board, agents, spawn
+                                   board dispatcher; agent helpers; spawn (pane launch)
+rank 3  routing, metrics, mcpserve
+                                   harness routing; cost/metrics aggregation; MCP server
 rank 2  tasks, hook, install, queue, roster, worktree
                                    task store and things that act on panes/tasks
 rank 1  config, tmux, notify, usage, quota, harnessusage, workflow,
@@ -62,8 +64,8 @@ These are tracked for later slices of the refactor, not enforced yet:
 - Two memory stores exist: `memgraph` and `ummem`. `docs/ummem.md` treats
   `ummem` as canonical; `memgraph` is untouched by this refactor.
 - `cmd/tagent` holds about 5.5k lines of logic that belongs in `internal/`
-  (CI step runner in `board_run.go`, `spawn.go`, `agentcli.go`, `task.go`,
-  `mcp.go`, `codex_home.go`).
+  (CI step runner in `board_run.go`, `agentcli.go`, `task.go`; the
+  MCP ticket and pane tools in `mcp.go`).
 - `sidebar/model.go` (about 1.9k lines) and `sidebar/board.go` are oversized.
 
 ## Verifying a change

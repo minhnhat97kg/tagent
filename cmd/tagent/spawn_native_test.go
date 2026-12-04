@@ -8,6 +8,7 @@ import (
 
 	"tagent/internal/roles"
 	"tagent/internal/setup"
+	"tagent/internal/spawn"
 	"tagent/internal/tmux"
 )
 
@@ -38,7 +39,7 @@ func TestWorkflowNativeRoleLaunchUsesLiveConfig(t *testing.T) {
 				if !ok {
 					t.Fatal("missing main role")
 				}
-				config, err := nativeRoleConfig(role)
+				config, err := spawn.NativeRoleConfig(role)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -57,7 +58,7 @@ func TestWorkflowNativeRoleLaunchUsesLiveConfig(t *testing.T) {
 				if harness == "claude" {
 					effort = "high"
 				}
-				_, _, _ = spawnAgent(spawnOpts{Agent: harness, Role: "reviewer", ConfigDir: main, Cwd: tree, Effort: effort})
+				_, _, _ = spawn.Agent(spawn.Opts{Agent: harness, Role: "reviewer", ConfigDir: main, Cwd: tree, Effort: effort})
 				restore()
 				found := false
 				for _, call := range fake.Calls() {

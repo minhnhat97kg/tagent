@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"tagent/internal/board"
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"testing"
 )
@@ -50,7 +51,7 @@ func TestWorkflowCommandOutputs(t *testing.T) {
 	t.Setenv("GIT_COMMITTER_NAME", "test")
 	t.Setenv("GIT_COMMITTER_EMAIL", "test@test")
 	for _, args := range [][]string{{"init", "-q"}, {"commit", "--allow-empty", "-qm", "baseline"}} {
-		if _, err := git(dir, args...); err != nil {
+		if _, err := spawn.Git(dir, args...); err != nil {
 			t.Fatal(err)
 		}
 	}

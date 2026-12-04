@@ -44,10 +44,10 @@ var rank = map[string]int{
 	"worktree": 2,
 
 	// 3: routing needs the task store and quota.
-	"routing": 3, "metrics": 3,
+	"routing": 3, "metrics": 3, "mcpserve": 3,
 
-	// 4: board dispatcher.
-	"agents": 4, "board": 4,
+	// 4: board dispatcher; spawn starts agents on routing and tasks.
+	"agents": 4, "board": 4, "spawn": 4,
 
 	// 5: schedule drives board.
 	"schedule": 5,

@@ -3,15 +3,28 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"tagent/internal/mcpserve"
 	"tagent/internal/panes"
 	"tagent/internal/tasks"
 )
+
+// Test helpers over the MCP server, with the CLI tool set.
+type mcpRequest = mcpserve.Request
+
+func serveMCP(in io.Reader, out io.Writer, wd string) error {
+	return mcpserve.Serve(in, out, wd, mcpTools())
+}
+
+func handleMCP(wd string, req mcpRequest) mcpserve.Response {
+	return mcpserve.Handle(wd, req, mcpTools())
+}
 
 func TestMCPToolsRoundTrip(t *testing.T) {
 	t.Setenv("TMUX_AGENT_CONTEXT_DIR", t.TempDir())

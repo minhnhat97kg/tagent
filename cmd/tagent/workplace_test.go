@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 	"tagent/internal/workplace"
@@ -23,7 +24,7 @@ func TestWorkplacePrune(t *testing.T) {
 	defer tmux.SetRunner(tmux.NewFake())()
 	repo, _ := filepath.EvalSymlinks(t.TempDir())
 	for _, args := range [][]string{{"init", "-q"}, {"commit", "--allow-empty", "-qm", "baseline"}} {
-		if _, err := git(repo, args...); err != nil {
+		if _, err := spawn.Git(repo, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -49,20 +50,20 @@ func TestWorkplacePrune(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := git(wt(unmerged), "commit", "--allow-empty", "-qm", "work"); err != nil {
+	if _, err := spawn.Git(wt(unmerged), "commit", "--allow-empty", "-qm", "work"); err != nil {
 		t.Fatal(err)
 	}
 	// half: merged, then tracked files lost from disk by an interrupted removal
 	if err := os.WriteFile(filepath.Join(wt(half), "f.txt"), []byte("f\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := git(wt(half), "add", "f.txt"); err != nil {
+	if _, err := spawn.Git(wt(half), "add", "f.txt"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := git(wt(half), "commit", "-qm", "work"); err != nil {
+	if _, err := spawn.Git(wt(half), "commit", "-qm", "work"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := git(repo, "merge", "--ff-only", "-q", "agent/workflow-"+half); err != nil {
+	if _, err := spawn.Git(repo, "merge", "--ff-only", "-q", "agent/workflow-"+half); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(wt(half), "f.txt")); err != nil {
@@ -116,7 +117,7 @@ func TestWorkplacePrune(t *testing.T) {
 		if _, err := os.Stat(wt(id)); !os.IsNotExist(err) {
 			t.Fatalf("prune kept %s", id)
 		}
-		if b, _ := git(repo, "branch", "--list", "agent/workflow-"+id); b != "" {
+		if b, _ := spawn.Git(repo, "branch", "--list", "agent/workflow-"+id); b != "" {
 			t.Fatalf("branch kept for %s: %q", id, b)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"tagent/internal/spawn"
 	"tagent/internal/tmux"
 )
 
@@ -17,11 +18,11 @@ func TestRoleArgsLibrarySkillsForClaudeAndPi(t *testing.T) {
 	os.WriteFile(filepath.Join(cwd, ".tasks", "library", "skills", "demo", "SKILL.md"), []byte("---\nname: demo\n---\nDemo\n"), 0600)
 	os.MkdirAll(filepath.Join(cwd, ".tasks"), 0700)
 	os.WriteFile(filepath.Join(cwd, ".tasks", "board.yaml"), []byte("roles:\n  reviewer: {agent: claude, skills: [demo]}\n  piworker: {agent: pi, skills: [demo]}\n"), 0600)
-	claude, err := roleArgs(spawnOpts{Agent: "claude", ConfigDir: cwd}, "reviewer")
+	claude, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "reviewer")
 	if err != nil || len(claude) == 0 || claude[0] != "--plugin-dir" {
 		t.Fatalf("claude args=%q err=%v", claude, err)
 	}
-	pi, err := roleArgs(spawnOpts{Agent: "pi", ConfigDir: cwd}, "piworker")
+	pi, err := spawn.RoleArgs(spawn.Opts{Agent: "pi", ConfigDir: cwd}, "piworker")
 	if err != nil || !slices.Contains(pi, "--no-skills") || !slices.Contains(pi, filepath.Join(cwd, ".tasks", "library", "skills", "demo")) {
 		t.Fatalf("pi args=%q err=%v", pi, err)
 	}
@@ -39,7 +40,7 @@ func TestSpawnAppliesBoardRoleContext(t *testing.T) {
 	defer restore()
 	fakeProjectSession(fake, cwd)
 	// The fake records the new-window call and then reports it undeclared; only the command matters here.
-	spawnAgent(spawnOpts{Agent: "claude", BoardRole: "reviewer", Cwd: cwd, ConfigDir: cwd})
+	spawn.Agent(spawn.Opts{Agent: "claude", BoardRole: "reviewer", Cwd: cwd, ConfigDir: cwd})
 	var command string
 	for _, call := range fake.Calls() {
 		if len(call) > 0 && call[0] == "new-window" {
@@ -64,7 +65,7 @@ func TestSpawnFailsOnUnknownMCPServer(t *testing.T) {
 	restore := tmux.SetRunner(fake)
 	defer restore()
 	fakeProjectSession(fake, cwd)
-	_, _, err := spawnAgent(spawnOpts{Agent: "claude", BoardRole: "reviewer", Cwd: cwd, ConfigDir: cwd})
+	_, _, err := spawn.Agent(spawn.Opts{Agent: "claude", BoardRole: "reviewer", Cwd: cwd, ConfigDir: cwd})
 	if err == nil || !strings.Contains(err.Error(), `unknown MCP server "nope"`) {
 		t.Fatalf("err=%v", err)
 	}
@@ -87,7 +88,7 @@ func TestMCPConfigPassesBrowserProfileOnlyToBrowserServer(t *testing.T) {
 		} `json:"mcpServers"`
 	}
 	decode := func(profile string) doc {
-		b, err := mcpConfig(cwd, []string{"playwright", "fs"}, profile)
+		b, err := spawn.MCPConfig(cwd, []string{"playwright", "fs"}, profile)
 		if err != nil {
 			t.Fatal(err)
 		}

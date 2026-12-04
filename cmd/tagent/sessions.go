@@ -13,20 +13,6 @@ import (
 	"tagent/internal/tmux"
 )
 
-const ownerOption = "@tagent_owner"
-
-// tagSession marks the session and pane as owned by a repo, so `sessions gc`
-// knows which sessions tagent made.
-func tagSession(pane, owner string) {
-	if owner == "" {
-		return
-	}
-	tmux.SetPaneOption(pane, ownerOption, owner)
-	if s, ok := tmux.PaneSessionName(pane); ok {
-		tmux.RunTmux("set", "-t", s, ownerOption, owner)
-	}
-}
-
 type sessionPane struct {
 	Agent, Ticket string
 	Status        tmux.PaneStatus
@@ -83,7 +69,7 @@ func gcSelect(sessions []sessionInfo, exists func(string) bool) (kill []sessionI
 
 func listSessions() ([]sessionInfo, error) {
 	out, err := tmux.RunTmuxCapture("list-panes", "-a", "-F", strings.Join([]string{
-		"#{session_name}", "#{session_created}", "#{" + ownerOption + "}", "#{window_id}",
+		"#{session_name}", "#{session_created}", "#{" + tmux.OwnerOpt + "}", "#{window_id}",
 		"#{q:" + tmux.PaneAgent + "}", "#{q:" + tmux.PaneStatusOpt + "}", "#{q:" + tmux.PaneTicket + "}", "#{pane_current_command}"}, "|"))
 	if err != nil {
 		return nil, err

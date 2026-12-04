@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 	"tagent/internal/workplace"
@@ -22,7 +23,7 @@ func TestTaskDoneRemovesCleanWorkflowWorktree(t *testing.T) {
 		t.Setenv("GIT_"+k+"_EMAIL", "test@test")
 	}
 	for _, args := range [][]string{{"init", "-q"}, {"commit", "--allow-empty", "-qm", "base"}} {
-		if _, err := git(repo, args...); err != nil {
+		if _, err := spawn.Git(repo, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -41,7 +42,7 @@ func TestTaskDoneRemovesCleanWorkflowWorktree(t *testing.T) {
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
 		t.Fatalf("worktree %s kept after done: %v", wt, err)
 	}
-	if b, _ := git(repo, "branch", "--list", "agent/workflow-"+ticket.ID); b != "" {
+	if b, _ := spawn.Git(repo, "branch", "--list", "agent/workflow-"+ticket.ID); b != "" {
 		t.Fatalf("branch kept: %s", b)
 	}
 }
@@ -75,7 +76,7 @@ func TestCleanupKeepsDirtyAndUnmerged(t *testing.T) {
 		t.Setenv("GIT_"+k+"_EMAIL", "test@test")
 	}
 	for _, args := range [][]string{{"init", "-q"}, {"commit", "--allow-empty", "-qm", "base"}} {
-		if _, err := git(repo, args...); err != nil {
+		if _, err := spawn.Git(repo, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -95,14 +96,14 @@ func TestCleanupKeepsDirtyAndUnmerged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := git(clean, "commit", "--allow-empty", "-qm", "work"); err != nil {
+	if _, err := spawn.Git(clean, "commit", "--allow-empty", "-qm", "work"); err != nil {
 		t.Fatal(err)
 	}
 	notes := workplace.Git{}.Cleanup(repo, "8")
 	if _, err := os.Stat(clean); !os.IsNotExist(err) {
 		t.Fatal("clean worktree kept")
 	}
-	if b, _ := git(repo, "branch", "--list", "agent/workflow-8"); b == "" || len(notes) != 1 {
+	if b, _ := spawn.Git(repo, "branch", "--list", "agent/workflow-8"); b == "" || len(notes) != 1 {
 		t.Fatalf("unmerged branch must stay with a note: %q %v", b, notes)
 	}
 }

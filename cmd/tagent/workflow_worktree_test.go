@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/workplace"
 )
@@ -21,7 +22,7 @@ func TestWorkflowWorktreeIsolation(t *testing.T) {
 	t.Setenv("GIT_COMMITTER_NAME", "test")
 	t.Setenv("GIT_COMMITTER_EMAIL", "test@test")
 	for _, args := range [][]string{{"init", "-q"}, {"commit", "--allow-empty", "-qm", "baseline"}} {
-		if _, err := git(repo, args...); err != nil {
+		if _, err := spawn.Git(repo, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,7 +64,7 @@ func TestWorkflowWorktreeIsolation(t *testing.T) {
 	if _, err = workflowWorktree(repo, "../escape"); err == nil {
 		t.Fatal("accepted invalid ID")
 	}
-	if _, err = git(repo, "worktree", "remove", "--force", second); err != nil {
+	if _, err = spawn.Git(repo, "worktree", "remove", "--force", second); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = workflowWorktree(repo, "3"); err == nil {
@@ -79,15 +80,15 @@ func TestWorkflowWorktreeIsolation(t *testing.T) {
 			if err = os.Remove(filepath.Join(path, ".git")); err != nil {
 				t.Fatal(err)
 			}
-			if _, err = git(path, "init", "-q", "-b", "agent/workflow-5"); err != nil {
+			if _, err = spawn.Git(path, "init", "-q", "-b", "agent/workflow-5"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err = git(path, "commit", "--allow-empty", "-qm", "foreign"); err != nil {
+			if _, err = spawn.Git(path, "commit", "--allow-empty", "-qm", "foreign"); err != nil {
 				t.Fatal(err)
 			}
 		} else {
 			// Leave the expected branch symbolic ref pointing to an unborn branch.
-			if _, err = git(path, "update-ref", "-d", "refs/heads/agent/workflow-6"); err != nil {
+			if _, err = spawn.Git(path, "update-ref", "-d", "refs/heads/agent/workflow-6"); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -8,6 +8,7 @@ import (
 
 	"tagent/internal/board"
 	"tagent/internal/roles"
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 	"tagent/internal/workplace"
@@ -33,7 +34,7 @@ func startWorkplaceTicket(t *testing.T, workplaceLine string) (dir, scope string
 	t.Setenv("GIT_COMMITTER_EMAIL", "test@test")
 	dir, _ = filepath.EvalSymlinks(t.TempDir())
 	for _, args := range [][]string{{"init", "-q"}, {"commit", "--allow-empty", "-qm", "baseline"}} {
-		if _, err := git(dir, args...); err != nil {
+		if _, err := spawn.Git(dir, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -107,7 +108,7 @@ func TestWorkplaceFolderRunsOutsideRepo(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, workplace.Dir)); !os.IsNotExist(err) {
 		t.Fatalf(".worktrees: %v", err)
 	}
-	if out, err := git(dir, "branch", "--list", "agent/workflow-*"); err != nil || out != "" {
+	if out, err := spawn.Git(dir, "branch", "--list", "agent/workflow-*"); err != nil || out != "" {
 		t.Fatalf("workflow branches: %q %v", out, err)
 	}
 	if got := tasks.Scope(folder); got != scope {

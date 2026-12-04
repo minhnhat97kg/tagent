@@ -75,6 +75,8 @@ const (
 	PaneWorktreeBranch = "@pane_worktree_branch"
 	// PaneWorktreeName — worktree directory name.
 	PaneWorktreeName = "@pane_worktree_name"
+	// OwnerOpt — repo that owns a session or pane, so `sessions gc` knows which sessions tagent made.
+	OwnerOpt = "@tagent_owner"
 	// PaneUnseen — "1" when the agent finished a run while the user wasn't
 	// looking at the pane (herdr's "done" state). Cleared by the
 	// after-select-pane/window hooks in agent-sidebar.conf as soon as the

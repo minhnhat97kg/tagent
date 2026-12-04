@@ -1,4 +1,4 @@
-package main
+package spawn
 
 import (
 	"encoding/json"
@@ -16,7 +16,7 @@ import (
 
 // roleContext is the context that applies to o: its board role's, when the role
 // is configured for the same harness, or the scout preset. name is the role.
-func roleContext(o spawnOpts, boardRole string) (rc tasks.RoleContext, name string, err error) {
+func roleContext(o Opts, boardRole string) (rc tasks.RoleContext, name string, err error) {
 	if boardRole != "" {
 		cfg, err := tasks.LoadBoardConfig(o.ConfigDir)
 		if err != nil {
@@ -32,17 +32,17 @@ func roleContext(o spawnOpts, boardRole string) (rc tasks.RoleContext, name stri
 	return rc, name, nil
 }
 
-// roleArgs turns the role's context from board.yaml (or the scout preset) into
+// RoleArgs turns the role's context from board.yaml (or the scout preset) into
 // harness flags. It runs before the pane exists, so a bad config never starts an
 // agent with less restriction than it asked for.
-func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
+func RoleArgs(o Opts, boardRole string) ([]string, error) {
 	harness := roles.Harness(o.Agent)
 	rc, name, err := roleContext(o, boardRole)
 	if err != nil {
 		return nil, err
 	}
 	sp := roles.SpawnFor(harness)
-	if sp.RoleHome { // codex takes no flags: codexRoleHome applies the selection
+	if sp.RoleHome { // codex takes no flags: CodexRoleHome applies the selection
 		rc.Skills, rc.MCP = nil, nil
 	}
 	if !rc.Set() {
@@ -50,7 +50,7 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 	}
 	if o.Remote.Host != "" || o.Container != "" { // neither has tagent's MCP servers
 		var err error
-		if rc, err = remoteRoleContext(rc); err != nil {
+		if rc, err = RemoteRoleContext(rc); err != nil {
 			return nil, err
 		}
 	}
@@ -105,7 +105,7 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			settings, err := exclusiveSkillSettings(dir, home, tasks.MainRoot(o.ConfigDir))
+			settings, err := ExclusiveSkillSettings(dir, home, tasks.MainRoot(o.ConfigDir))
 			if err != nil {
 				return nil, err
 			}
@@ -117,7 +117,7 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 	}
 	mcpFile := ""
 	if rc.MCP != nil && len(*rc.MCP) > 0 {
-		b, err := mcpConfig(o.ConfigDir, *rc.MCP, o.BrowserProfile)
+		b, err := MCPConfig(o.ConfigDir, *rc.MCP, o.BrowserProfile)
 		if err != nil {
 			return nil, err
 		}
@@ -140,13 +140,13 @@ func roleArgs(o spawnOpts, boardRole string) ([]string, error) {
 	return append(args, skillArgs...), err
 }
 
-// exclusiveSkillSettings writes a settings file in dir that switches off every
+// ExclusiveSkillSettings writes a settings file in dir that switches off every
 // claude user and project skill by name, for this launch only. The library's
 // copies load from the plugin under "tlib:<name>", which a bare name does not
 // match (checked on claude 2.1.332). Bundled skills cannot be listed from disk,
 // so they stay on. The file holds only skillOverrides: no credentials, and
 // nothing under ~/.claude is read for writing or changed.
-func exclusiveSkillSettings(dir, home, root string) (string, error) {
+func ExclusiveSkillSettings(dir, home, root string) (string, error) {
 	overrides := map[string]string{}
 	for _, s := range library.ListNative(home, root) {
 		if strings.HasPrefix(s.Source, "claude-") {
@@ -172,10 +172,10 @@ func exclusiveSkillSettings(dir, home, root string) (string, error) {
 	return f.Name(), nil
 }
 
-// noteUnappliedLibrary tells the user, on stderr and on the ticket, that a remote
+// NoteUnappliedLibrary tells the user, on stderr and on the ticket, that a remote
 // or docker agent starts without the skills and MCP servers its role selects. A
 // comment that cannot be written fails the launch, so the notice is never lost.
-func noteUnappliedLibrary(o spawnOpts, role string) error {
+func NoteUnappliedLibrary(o Opts, role string) error {
 	place := ""
 	switch {
 	case o.Container != "":
@@ -208,10 +208,10 @@ func noteUnappliedLibrary(o spawnOpts, role string) error {
 	return nil
 }
 
-// remoteRoleContext drops what names the local MCP servers, which a remote host
+// RemoteRoleContext drops what names the local MCP servers, which a remote host
 // cannot reach: no MCP config, and mcp__ tool names. A tool list that is left
 // empty would widen to the harness default, so that is an error instead.
-func remoteRoleContext(rc tasks.RoleContext) (tasks.RoleContext, error) {
+func RemoteRoleContext(rc tasks.RoleContext) (tasks.RoleContext, error) {
 	keep := func(list []string) []string {
 		var out []string
 		for _, s := range list {
@@ -238,10 +238,10 @@ func remoteRoleContext(rc tasks.RoleContext) (tasks.RoleContext, error) {
 // Its CLI takes --user-data-dir; no other server's args change.
 const browserServer = "playwright"
 
-// mcpConfig builds an MCP config holding only the named servers. "tagent" is
+// MCPConfig builds an MCP config holding only the named servers. "tagent" is
 // generated; any other name is copied from the project or the Claude config.
 // A non-empty profile (browser ticket) is passed to browserServer as --user-data-dir.
-func mcpConfig(dir string, names []string, profile string) ([]byte, error) {
+func MCPConfig(dir string, names []string, profile string) ([]byte, error) {
 	lib, err := library.Load(tasks.MainRoot(dir))
 	if err != nil {
 		return nil, err

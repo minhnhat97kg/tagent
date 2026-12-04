@@ -8,6 +8,7 @@ import (
 
 	"tagent/internal/queue"
 	"tagent/internal/roles"
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 )
@@ -82,8 +83,8 @@ func cmdChat(args []string, stdout, stderr io.Writer) int {
 		}
 		queue.Clear(existing)
 	}
-	o := spawnOpts{Name: freeName("chat-" + id), Agent: harness, Model: *model, Cwd: root, ConfigDir: root, Ticket: id, Wait: true}
-	pane, warn, err := spawnAgent(o)
+	o := spawn.Opts{Name: spawn.FreeName("chat-" + id), Agent: harness, Model: *model, Cwd: root, ConfigDir: root, Ticket: id, Wait: true}
+	pane, warn, err := spawn.Agent(o)
 	if err != nil {
 		fmt.Fprintln(stderr, "chat:", err)
 		return exitFailure

@@ -16,6 +16,7 @@ import (
 	"tagent/internal/board"
 	"tagent/internal/queue"
 	"tagent/internal/roles"
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 	"tagent/internal/workflow"
@@ -237,7 +238,7 @@ func dispatchBoardAction(a board.Action) error {
 		if t := a.Event.Task; t != "" && !a.LongLived {
 			name += "-" + t[max(0, len(t)-4):]
 		}
-		o := spawnOpts{Name: freeName(name), Cwd: a.Dir, ConfigDir: tasks.MainRoot(a.Dir), Wait: true}
+		o := spawn.Opts{Name: spawn.FreeName(name), Cwd: a.Dir, ConfigDir: tasks.MainRoot(a.Dir), Wait: true}
 		if a.Role != "" && a.Event.Task != "" && !a.LongLived {
 			o.Window = a.Role + "#" + a.Event.Task
 		}
@@ -278,7 +279,7 @@ func dispatchBoardAction(a board.Action) error {
 		}
 		var warn string
 		var err error
-		pane, warn, err = spawnAgent(o)
+		pane, warn, err = spawn.Agent(o)
 		if err != nil {
 			return err
 		}
@@ -370,7 +371,7 @@ func findBoardPane(sessions []tmux.SessionInfo, scope string, a board.Action, ke
 	return ""
 }
 
-// roleHarness resolves the harness a role runs on, mirroring spawnAgent: the
+// roleHarness resolves the harness a role runs on, mirroring spawn.Agent: the
 // board.yaml agent, then the global profile, then the process harness.
 func roleHarness(dir, role string) string {
 	if cfg, err := tasks.LoadBoardConfig(dir); err == nil {
@@ -379,7 +380,7 @@ func roleHarness(dir, role string) string {
 		}
 	}
 	if p := roles.ProfileFor(role); p.Harness != "" || p.Model != "" {
-		warnProfileOnce(role)
+		spawn.WarnProfileOnce(role)
 		if p.Harness != "" {
 			return roles.Harness(p.Harness)
 		}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"tagent/internal/queue"
+	"tagent/internal/spawn"
 	"tagent/internal/tmux"
 	"tagent/internal/workplace"
 )
@@ -39,7 +40,7 @@ func cmdFanout(args []string, stdout, stderr io.Writer) int {
 	var panes []string
 	for i := 1; i <= *n; i++ {
 		name := fmt.Sprintf("%s-%d", *base, i)
-		pane, warn, err := spawnAgent(spawnOpts{Name: name, Agent: *agent, Role: *role, Worktree: true, Wait: true})
+		pane, warn, err := spawn.Agent(spawn.Opts{Name: name, Agent: *agent, Role: *role, Worktree: true, Wait: true})
 		if err != nil {
 			fmt.Fprintf(stderr, "fanout: %s: %v\n", name, err)
 			return exitFailure
@@ -51,7 +52,7 @@ func cmdFanout(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s → %s\n", name, pane)
 	}
 	for _, p := range panes {
-		sendText(p, prompt)
+		spawn.SendText(p, prompt)
 	}
 	if !*wait {
 		fmt.Fprintf(stdout, "running; compare with: tagent compare %s\n", *base)
@@ -85,7 +86,7 @@ func cmdCompare(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "compare: no worktrees %s-* in %s\n", args[0], repo)
 		return exitFailure
 	}
-	head, _ := git(repo, "rev-parse", "HEAD")
+	head, _ := spawn.Git(repo, "rev-parse", "HEAD")
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "ATTEMPT\tSTATUS\tCHANGES")
 	for _, d := range dirs {
@@ -94,8 +95,8 @@ func cmdCompare(args []string, stdout, stderr io.Writer) int {
 		if pane := tmux.ResolvePane(name); pane != name {
 			status = displayStatus(tmux.ParsePaneStatus(tmux.GetPaneOptionValue(pane, tmux.PaneStatusOpt)), tmux.GetPaneOptionValue(pane, tmux.PaneUnseen) == "1")
 		}
-		git(d, "add", "-N", ".")
-		stat, _ := git(d, "diff", "--shortstat", head)
+		spawn.Git(d, "add", "-N", ".")
+		stat, _ := spawn.Git(d, "diff", "--shortstat", head)
 		if stat == "" {
 			stat = "no changes"
 		}
@@ -146,7 +147,7 @@ func cmdAsk(args []string, stdout, stderr io.Writer) int {
 	}
 	wd, _ := os.Getwd()
 	root := wd
-	if r, err := git(wd, "rev-parse", "--show-toplevel"); err == nil {
+	if r, err := spawn.Git(wd, "rev-parse", "--show-toplevel"); err == nil {
 		root = r
 	}
 	pane, name := pickIdle(tmux.QuerySessions(), root, *role)
@@ -157,8 +158,8 @@ func cmdAsk(args []string, stdout, stderr io.Writer) int {
 		}
 		var warn string
 		var err error
-		name = freeName(base)
-		if pane, warn, err = spawnAgent(spawnOpts{Name: name, Role: *role, Agent: *agent, Cwd: wd, Wait: true}); err != nil {
+		name = spawn.FreeName(base)
+		if pane, warn, err = spawn.Agent(spawn.Opts{Name: name, Role: *role, Agent: *agent, Cwd: wd, Wait: true}); err != nil {
 			fmt.Fprintln(stderr, "ask:", err)
 			return exitFailure
 		}
@@ -185,7 +186,7 @@ func pickIdle(sessions []tmux.SessionInfo, root, role string) (pane, name string
 				if p.Status != tmux.StatusIdle || !(p.Path == root || strings.HasPrefix(p.Path, root+string(os.PathSeparator))) {
 					continue
 				}
-				if role != "" && tmux.GetPaneOptionValue(p.PaneID, roleOption) != role {
+				if role != "" && tmux.GetPaneOptionValue(p.PaneID, spawn.RoleOption) != role {
 					continue
 				}
 				if len(queue.List(p.PaneID)) > 0 || p.PaneID == selfPane() {

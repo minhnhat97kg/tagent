@@ -7,9 +7,10 @@ import (
 	"testing"
 
 	"tagent/internal/library"
+	"tagent/internal/spawn"
 )
 
-func codexFixture(t *testing.T) (o spawnOpts, base string) {
+func codexFixture(t *testing.T) (o spawn.Opts, base string) {
 	t.Helper()
 	t.Setenv("TMUX_AGENT_CONTEXT_DIR", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
@@ -37,12 +38,12 @@ func codexFixture(t *testing.T) (o spawnOpts, base string) {
   renamed: {agent: codex, mcp: [renamed]}
   plain: {agent: codex}
 `)
-	return spawnOpts{Agent: "codex", ConfigDir: cwd}, base
+	return spawn.Opts{Agent: "codex", ConfigDir: cwd}, base
 }
 
-func codexConfig(t *testing.T, o spawnOpts, role, base string) (home, config string) {
+func codexConfig(t *testing.T, o spawn.Opts, role, base string) (home, config string) {
 	t.Helper()
-	home, err := codexRoleHome(o, role, base)
+	home, err := spawn.CodexRoleHome(o, role, base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestCodexHomeGenerated(t *testing.T) {
 	if after, _ := os.ReadFile(filepath.Join(base, "config.toml")); string(after) != string(before) {
 		t.Error("the user's config changed")
 	}
-	if args, err := roleArgs(o, "both"); err != nil || len(args) != 0 {
+	if args, err := spawn.RoleArgs(o, "both"); err != nil || len(args) != 0 {
 		t.Errorf("codex flags %q %v", args, err)
 	}
 }
@@ -110,7 +111,7 @@ func TestCodexHomeNoAuth(t *testing.T) {
 func TestCodexHomeKeepsEnvRefs(t *testing.T) {
 	o, base := codexFixture(t)
 	t.Setenv("TOKEN", "s3cret")
-	if _, err := codexRoleHome(o, "same", base); err == nil {
+	if _, err := spawn.CodexRoleHome(o, "same", base); err == nil {
 		t.Fatal("an unapproved server launched")
 	}
 	lib, err := library.Load(o.ConfigDir)
@@ -129,7 +130,7 @@ func TestCodexHomeKeepsEnvRefs(t *testing.T) {
 	if _, config := codexConfig(t, o, "same", base); !strings.Contains(config, `env_vars = ["TOKEN"]`) || strings.Contains(config, "s3cret") {
 		t.Errorf("config:\n%s", config)
 	}
-	if _, err := codexRoleHome(o, "renamed", base); err == nil {
+	if _, err := spawn.CodexRoleHome(o, "renamed", base); err == nil {
 		t.Error("a renamed variable must be reported, not written")
 	}
 }

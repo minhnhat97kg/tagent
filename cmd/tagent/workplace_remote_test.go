@@ -12,6 +12,7 @@ import (
 
 	"tagent/internal/board"
 	"tagent/internal/scrape"
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 	"tagent/internal/workplace"
@@ -95,7 +96,7 @@ func TestWorkplaceRemoteRunsOverSSH(t *testing.T) {
 	if agent := tmux.GetPaneOptionValue(pane, tmux.PaneAgent); agent != "claude" {
 		t.Fatalf("pane agent %q, want claude", agent)
 	}
-	if refs, _ := git(dir, "for-each-ref", "refs/tagent"); refs != "" {
+	if refs, _ := spawn.Git(dir, "for-each-ref", "refs/tagent"); refs != "" {
 		t.Fatalf("remote pane made checkpoints: %q", refs)
 	}
 
@@ -116,7 +117,7 @@ func TestWorkplaceRemoteRunsOverSSH(t *testing.T) {
 	if strings.Contains(readRemoteLog(gitLog), "/nonexistent/remote") {
 		t.Fatalf("git ran on the remote path:\n%s", readRemoteLog(gitLog))
 	}
-	if out, _ := git(dir, "branch", "--list", "agent/workflow-*"); out != "" {
+	if out, _ := spawn.Git(dir, "branch", "--list", "agent/workflow-*"); out != "" {
 		t.Fatalf("workflow branches: %q", out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, workplace.Dir)); !os.IsNotExist(err) {
@@ -125,11 +126,11 @@ func TestWorkplaceRemoteRunsOverSSH(t *testing.T) {
 }
 
 func TestRemoteRoleContextDropsMCPNames(t *testing.T) {
-	rc, err := remoteRoleContext(tasks.ScoutContext())
+	rc, err := spawn.RemoteRoleContext(tasks.ScoutContext())
 	if err != nil || len(*rc.MCP) != 0 || !slices.Equal(rc.Tools, []string{"Read", "Grep", "Glob"}) || len(rc.Allow) != 0 {
 		t.Fatalf("scout on remote: %+v %v", rc, err)
 	}
-	if _, err := remoteRoleContext(tasks.RoleContext{Tools: []string{"mcp__tagent__task_show"}}); err == nil {
+	if _, err := spawn.RemoteRoleContext(tasks.RoleContext{Tools: []string{"mcp__tagent__task_show"}}); err == nil {
 		t.Fatal("tool list of only MCP names widened instead of failing")
 	}
 }

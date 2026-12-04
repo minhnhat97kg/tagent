@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"tagent/internal/board"
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 	"tagent/internal/workplace"
@@ -60,7 +61,7 @@ func TestWorkplaceBrowserRunsInMainRoot(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, workplace.Dir)); !os.IsNotExist(err) {
 		t.Fatalf(".worktrees: %v", err)
 	}
-	if out, err := git(dir, "branch", "--list", "agent/workflow-*"); err != nil || out != "" {
+	if out, err := spawn.Git(dir, "branch", "--list", "agent/workflow-*"); err != nil || out != "" {
 		t.Fatalf("workflow branches: %q %v", out, err)
 	}
 	events, _ := tasks.ReadEvents(scope, 0)

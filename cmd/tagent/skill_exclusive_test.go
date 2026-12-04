@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"tagent/internal/spawn"
 	"testing"
 )
 
@@ -55,7 +56,7 @@ func readOverrides(t *testing.T, file string) map[string]string {
 
 func TestRoleArgsClaudeExclusiveSkills(t *testing.T) {
 	_, cwd := exclusiveFixture(t, "[a]")
-	args, err := roleArgs(spawnOpts{Agent: "claude", ConfigDir: cwd}, "reviewer")
+	args, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "reviewer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func TestRoleArgsClaudeExclusiveSkills(t *testing.T) {
 func TestRoleArgsClaudeSkillsUnsetNoSettings(t *testing.T) {
 	_, cwd := exclusiveFixture(t, "[a]")
 	os.WriteFile(filepath.Join(cwd, ".tasks", "board.yaml"), []byte("roles:\n  reviewer: {agent: claude, tools: [Read]}\n"), 0600)
-	args, err := roleArgs(spawnOpts{Agent: "claude", ConfigDir: cwd}, "reviewer")
+	args, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "reviewer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestRoleArgsClaudeSkillsUnsetNoSettings(t *testing.T) {
 
 func TestRoleArgsClaudeSkillsEmpty(t *testing.T) {
 	_, cwd := exclusiveFixture(t, "[]")
-	args, err := roleArgs(spawnOpts{Agent: "claude", ConfigDir: cwd}, "reviewer")
+	args, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "reviewer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +105,11 @@ func TestRoleArgsClaudeSkillsEmpty(t *testing.T) {
 
 func TestRoleArgsClaudeExclusiveRepeat(t *testing.T) {
 	_, cwd := exclusiveFixture(t, "[a]")
-	first, err := roleArgs(spawnOpts{Agent: "claude", ConfigDir: cwd}, "reviewer")
+	first, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "reviewer")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := roleArgs(spawnOpts{Agent: "claude", ConfigDir: cwd}, "reviewer")
+	second, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "reviewer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +130,7 @@ func TestExclusiveSettingsWriteFails(t *testing.T) {
 	dir := t.TempDir()
 	os.Chmod(dir, 0500)
 	t.Cleanup(func() { os.Chmod(dir, 0700) })
-	if _, err := exclusiveSkillSettings(dir, home, t.TempDir()); err == nil {
+	if _, err := spawn.ExclusiveSkillSettings(dir, home, t.TempDir()); err == nil {
 		t.Fatal("expected an error when the settings dir is read-only")
 	}
 }
@@ -149,7 +150,7 @@ func TestExclusiveNeverTouchesHome(t *testing.T) {
 		return sb.String()
 	}
 	before := snapshot()
-	if _, err := roleArgs(spawnOpts{Agent: "claude", ConfigDir: cwd}, "reviewer"); err != nil {
+	if _, err := spawn.RoleArgs(spawn.Opts{Agent: "claude", ConfigDir: cwd}, "reviewer"); err != nil {
 		t.Fatal(err)
 	}
 	if after := snapshot(); after != before {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 )
@@ -23,7 +24,7 @@ func gitInit(t *testing.T, dir string) string {
 
 // spawnCalls spawns one agent per opts and returns the new-session names and
 // the new-window (target, name) pairs it ran.
-func spawnCalls(t *testing.T, opts ...spawnOpts) (sessions []string, windows [][2]string) {
+func spawnCalls(t *testing.T, opts ...spawn.Opts) (sessions []string, windows [][2]string) {
 	t.Helper()
 	fake := tmux.NewFake()
 	for _, o := range opts {
@@ -32,7 +33,7 @@ func spawnCalls(t *testing.T, opts ...spawnOpts) (sessions []string, windows [][
 	defer tmux.SetRunner(fake)()
 	for _, o := range opts {
 		o.Agent = "pi"
-		spawnAgent(o)
+		spawn.Agent(o)
 	}
 	for _, c := range fake.Calls() {
 		switch c[0] {
@@ -58,11 +59,11 @@ func TestSessionPerProject(t *testing.T) {
 	}
 	ws := filepath.Join(root, "ws")
 	sessions, windows := spawnCalls(t,
-		spawnOpts{Cwd: a, Name: "one"},
-		spawnOpts{Cwd: a, Name: "two", Window: "dev#46"},
-		spawnOpts{Cwd: wt, Name: "wt"},
-		spawnOpts{Cwd: b, Name: "bee"},
-		spawnOpts{Cwd: ws, Name: "top"},
+		spawn.Opts{Cwd: a, Name: "one"},
+		spawn.Opts{Cwd: a, Name: "two", Window: "dev#46"},
+		spawn.Opts{Cwd: wt, Name: "wt"},
+		spawn.Opts{Cwd: b, Name: "bee"},
+		spawn.Opts{Cwd: ws, Name: "top"},
 	)
 	want := []string{tmux.SessionName(a), tmux.SessionName(b), tmux.SessionName(ws)}
 	if len(sessions) != 3 || sessions[0] != want[0] || sessions[1] != want[1] || sessions[2] != want[2] {

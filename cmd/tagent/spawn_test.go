@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"tagent/internal/spawn"
 	"tagent/internal/tmux"
 	"tagent/internal/workplace"
 )
@@ -46,7 +47,7 @@ func TestWorktreeDiffMergeDiscard(t *testing.T) {
 	if cmdDiff([]string{"t1", "--stat"}, &out, &errb) != 0 || !strings.Contains(out.String(), "b.txt") {
 		t.Fatalf("diff: %s %s", out.String(), errb.String())
 	}
-	if st, _ := git(repo, "status", "--porcelain"); st != "" {
+	if st, _ := spawn.Git(repo, "status", "--porcelain"); st != "" {
 		t.Errorf(".worktrees must not dirty the main checkout: %q", st)
 	}
 	out.Reset()
@@ -59,7 +60,7 @@ func TestWorktreeDiffMergeDiscard(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Error("--discard must remove the worktree")
 	}
-	if b, _ := git(repo, "branch", "--list", "agent/t1"); b != "" {
+	if b, _ := spawn.Git(repo, "branch", "--list", "agent/t1"); b != "" {
 		t.Error("--discard must delete the branch")
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"tagent/internal/scrape"
 	"tagent/internal/sharedctx"
 	"tagent/internal/sidebar"
+	"tagent/internal/spawn"
 	"tagent/internal/tmux"
 	"tagent/internal/usage"
 )
@@ -329,7 +330,7 @@ func cmdReload(stdout io.Writer) int {
 }
 
 var (
-	waitPoll  = 500 * time.Millisecond
+	waitPoll  = spawn.WaitPoll
 	waitGrace = 3 * time.Second
 )
 
@@ -509,12 +510,10 @@ func cmdCtx(args []string, stdout, stderr io.Writer) int {
 
 // ─── new: spawn an agent in its project session ─────────────────────────────
 
-var newReadyTimeout = 30 * time.Second
-
 func cmdNew(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("new", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	o := spawnOpts{}
+	o := spawn.Opts{}
 	fs.StringVar(&o.Name, "name", "", "agent name (see `name`); default: the role")
 	fs.StringVar(&o.Agent, "agent", "", "harness (default: configured agent, else claude)")
 	fs.StringVar(&o.Model, "model", "", "model (default: configured @agent_model)")
@@ -529,7 +528,7 @@ func cmdNew(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	o.Args, o.Wait = fs.Args(), !*noWait
-	pane, warn, err := spawnAgent(o)
+	pane, warn, err := spawn.Agent(o)
 	if err != nil {
 		fmt.Fprintln(stderr, "new:", err)
 		return exitFailure
