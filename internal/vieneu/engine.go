@@ -22,13 +22,13 @@ import (
 	"unsafe"
 )
 
-// Config names the files the engine loads. The G2P fields are optional: without
-// them the text must already be phonemes.
+// Config names the files the engine loads. The text is phonemized here by sea-g2p, so the G2P
+// fields are required.
 type Config struct {
 	Model            string // vieneu-v3-turbo-q8_0.gguf
 	ReferenceCodes   string // the voice's reference_codes_file
 	SpeakerEmbedding string // the voice's speaker_embedding_file
-	G2PLibrary       string // libsea_g2p_rs (sea-g2p C ABI), loaded by audio.cpp
+	G2PLibrary       string // libsea_g2p_rs (sea-g2p C ABI)
 	G2PDict          string // sea_g2p.bin
 	Threads          int
 }
@@ -40,6 +40,7 @@ type Engine struct {
 	reg              *C.audiocpp_registry
 	model            *C.audiocpp_model
 	sess             *C.audiocpp_session
+	g2p              *g2p
 	referenceCodes   string
 	speakerEmbedding string
 }
@@ -50,6 +51,12 @@ func Open(c Config) (*Engine, error) {
 	if err := check(C.audiocpp_registry_create(nil, &e.reg), "registry"); err != nil {
 		return nil, err
 	}
+	g, err := openG2P(c.G2PLibrary, c.G2PDict)
+	if err != nil {
+		e.Close()
+		return nil, err
+	}
+	e.g2p = g
 	model, family := cstr(c.Model), cstr("vieneu_v3_turbo")
 	defer free(model, family)
 	cfg := C.audiocpp_model_config{family_hint: family}
@@ -58,23 +65,9 @@ func Open(c Config) (*Engine, error) {
 		return nil, err
 	}
 
+	// No G2P option: the session takes the phonemes that openG2P's sea-g2p made.
 	opts := C.audiocpp_options_create()
 	defer C.audiocpp_options_free(opts)
-	for key, val := range map[string]string{
-		"vieneu_v3_turbo.g2p_library":   c.G2PLibrary,
-		"vieneu_v3_turbo.g2p_dict_file": c.G2PDict,
-	} {
-		if val == "" {
-			continue
-		}
-		k, v := cstr(key), cstr(val)
-		err := check(C.audiocpp_options_set(opts, k, v), "option "+key)
-		free(k, v)
-		if err != nil {
-			e.Close()
-			return nil, err
-		}
-	}
 
 	backend := cstr("cpu")
 	defer free(backend)
@@ -93,10 +86,14 @@ func (e *Engine) Synthesize(text string) ([]float32, int, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	ph, err := phonemizeCues(text, e.g2p.phrase, e.g2p.puncNorm)
+	if err != nil {
+		return nil, 0, err
+	}
 	req := C.audiocpp_request_create()
 	defer C.audiocpp_request_free(req)
-	t := cstr(text)
-	err := check(C.audiocpp_request_set_text(req, t, nil), "text")
+	t := cstr(ph)
+	err = check(C.audiocpp_request_set_text(req, t, nil), "text")
 	free(t)
 	if err != nil {
 		return nil, 0, err
@@ -147,6 +144,9 @@ func (e *Engine) Close() {
 	}
 	if e.reg != nil {
 		C.audiocpp_registry_free(e.reg)
+	}
+	if e.g2p != nil {
+		e.g2p.close()
 	}
 	e.sess, e.model, e.reg = nil, nil, nil
 }

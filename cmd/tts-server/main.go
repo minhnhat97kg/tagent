@@ -14,14 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"tagent/internal/vieneu"
 )
-
-// The cue tags are dropped, not mapped: audio.cpp's vieneu_v3_turbo advertises no
-// emotion or style conditioning, so bracket cues like "[cười]" would be spoken aloud.
-var cues = strings.NewReplacer("<laugh>", "", "<sigh>", "", "<breath>", "")
 
 func main() {
 	home, _ := os.UserHomeDir()
@@ -59,7 +54,7 @@ func handler(eng *vieneu.Engine) http.Handler {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			mono, rate, err := eng.Synthesize(cues.Replace(string(body)))
+			mono, rate, err := eng.Synthesize(string(body))
 			if err != nil {
 				log.Print(err)
 				http.Error(w, err.Error(), http.StatusInternalServerError)

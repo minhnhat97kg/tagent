@@ -4,6 +4,7 @@ package vieneu
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,9 @@ func TestSynthesize(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer eng.Close()
+	if ph, err := phonemizeCues("Nghe hay quá <laugh>.", eng.g2p.phrase, eng.g2p.puncNorm); err != nil || !strings.Contains(ph, "<|emotion_1|>") {
+		t.Fatalf("cue phonemes %q, %v", ph, err)
+	}
 	mono, rate, err := eng.Synthesize("Xin chào các bạn.")
 	if err != nil {
 		t.Fatal(err)
