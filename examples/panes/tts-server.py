@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import soundfile
 from vieneu import Vieneu
 
-VOICE = "Thục Đoan"  # female, southern; Vieneu().list_preset_voices() lists the others
+VOICE = "Mỹ Duyên"  # female, southern; Vieneu().list_preset_voices() lists the others
 CUES = {"laugh": "[cười]", "sigh": "[thở dài]", "breath": "[hắng giọng]"}
 tts = Vieneu()
 
