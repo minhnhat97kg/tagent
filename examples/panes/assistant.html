@@ -162,6 +162,7 @@ import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm")
 const hush = () => { speechSynthesis.cancel(); audio?.stop() }
 // browsers only let audio start after a click or key press in this frame; resume on each one
 const actx = new AudioContext()
+if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web Audio is silent in silent mode otherwise
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => actx.resume())
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
@@ -178,6 +179,8 @@ function say(text) {
     if (muted || !("speechSynthesis" in window)) return silent()
     if (kokoro && !VIET.test(text.normalize("NFC"))) {
       try {
+        voice = "Kokoro đang tạo giọng…"; await diag().catch(() => {}); await new Promise(r => setTimeout(r, 50))
+        const t0 = performance.now()
         const wav = await kokoro.generate(text, { voice: "af_heart" })
         if (actx.state !== "running") { voice = "bấm vào khung để bật tiếng"; return silent() }
         const buf = actx.createBuffer(1, wav.audio.length, wav.sampling_rate)
@@ -187,7 +190,7 @@ function say(text) {
         // stretch the estimated mouth timeline over the real audio length
         rate = ((syl.at(-1)?.t || 0) + SYL) / buf.duration
         audio = a; start(); a.start()
-        voice = `Kokoro đang đọc ${buf.duration.toFixed(1)}s`
+        voice = `Kokoro đọc ${buf.duration.toFixed(1)}s, tạo mất ${((performance.now() - t0) / 1000).toFixed(1)}s, đỉnh ${wav.audio.reduce((m, x) => Math.max(m, Math.abs(x)), 0).toFixed(2)}`
         return
       } catch (e) { audio = null; voice = "Kokoro lỗi: " + e.message } // fall back to the browser voice
     }
