@@ -161,16 +161,10 @@ const hush = () => { speechSynthesis.cancel(); audio?.stop() }
 let actx = new AudioContext()
 if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web Audio is silent in silent mode otherwise
 // iOS can leave a context dead (locked at load, output device switched): replace it inside the gesture
-// temporary: what each tap does to the audio context, written to the pane's data file
-const taps = []
-let noted = Promise.resolve() // one write at a time, or an older one lands last
-const note = x => { taps.push(new Date().toTimeString().slice(0, 8) + " " + x); noted = noted.then(() => api("/api/ext/assistant/data")).then(d => api("/api/ext/assistant/data", { method: "PUT", body: { ...d, diag: taps.slice(-40) } })).catch(() => {}) }
 function unlock(e, force) {
-  const before = actx.state
-  if (before !== "running" || force) setTimeout(() => note(`${e.type}${force ? " button" : ""} ${before} -> ${actx.state}`), 600)
-  if (before === "running" && !force) return
+  if (actx.state === "running" && !force) return
   actx.close().catch(() => {}); actx = new AudioContext()
-  actx.resume().catch(err => note("resume: " + err.message))
+  actx.resume()
   const s = actx.createBufferSource(); s.buffer = actx.createBuffer(1, 1, 22050); s.connect(actx.destination); s.start() // old iOS wants a sound started
 }
 for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS addEventListener(ev, e => { if (e.target !== $("snd")) unlock(e) })
@@ -183,7 +177,6 @@ const sentences = s => (s.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|$)/g) || []).flatM
 let made = Promise.resolve() // synthesis runs ahead of playback, one chunk at a time
 function say(text) {
   text = clean(text); if (!text) return
-  note(`say ${text.slice(0, 20)} muted ${muted} ${actx.state}`)
   const spoken = text.replace(/<(laugh|breath|sigh)>/g, "") // the tags are for the server voice only
   $("sub").textContent = spoken
   const wav = made.then(() => api("/api/tts", { method: "POST", body: { text } })).then(r => r.wav)
@@ -196,7 +189,7 @@ function say(text) {
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent()
-    if (actx.state !== "running") note("say while " + actx.state), st("chạm vào khung này để bật tiếng")
+    if (actx.state !== "running") st("chạm vào khung này để bật tiếng")
     else {
       try {
         const buf = await actx.decodeAudioData(Uint8Array.from(atob(await wav), c => c.charCodeAt(0)).buffer)
@@ -204,10 +197,8 @@ function say(text) {
         a.buffer = buf; a.connect(actx.destination); a.onended = end
         // stretch the estimated mouth timeline over the real audio length
         rate = ((syl.at(-1)?.t || 0) + SYL) / buf.duration
-        note(`play ${buf.duration.toFixed(1)}s peak ${buf.getChannelData(0).reduce((m, x) => Math.max(m, Math.abs(x)), 0).toFixed(2)} ${actx.state} session ${navigator.audioSession?.type}`)
-        a.onended = () => { note(`ended at ${actx.currentTime.toFixed(1)} ${actx.state}`); end() }
         audio = a; start(); return a.start()
-      } catch (e) { audio = null; note("play error: " + e.message); st("giọng từ máy chủ lỗi: " + e.message) } // fall back to the browser voice
+      } catch (e) { audio = null; st("giọng từ máy chủ lỗi: " + e.message) } // fall back to the browser voice
     }
     const u = new SpeechSynthesisUtterance(spoken)
     u.lang = VIET.test(text.normalize("NFC")) ? "vi-VN" : "en-US"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null
@@ -262,7 +253,6 @@ $("f").onsubmit = async e => {
 }
 $("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f)) }
 
-note("loaded " + actx.state)
 const saved = await api("/api/ext/assistant/data").catch(() => ({})) || {}
 loadVRM(saved.vrm || DEFAULT_VRM)
 try { await ensureAgent(saved); setInterval(poll, 1500); poll() } catch (e) { st("không tạo được agent: " + e.message) }
