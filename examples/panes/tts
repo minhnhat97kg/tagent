@@ -6,12 +6,19 @@
 # Kokoro TTS for POST /api/tts: text on stdin, WAV on stdout. Copy to <tagent config dir>/tts (chmod +x).
 # Model files from github.com/thewh1teagle/kokoro-onnx releases (model-files-v1.0) go in ~/.cache/kokoro.
 # ponytail: loads the model on every call (about a second); keep a server running if that is too slow.
-import io, pathlib, sys
+import io, pathlib, re, subprocess, sys, tempfile, unicodedata
 import soundfile
 from kokoro_onnx import Kokoro
 
+text = sys.stdin.read()
+# Kokoro cannot read Vietnamese: macOS "say" with its female voice Linh does.
+if re.search("[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]", unicodedata.normalize("NFC", text), re.I):
+    with tempfile.NamedTemporaryFile(suffix=".wav") as f:
+        subprocess.run(["say", "-v", "Linh", "-o", f.name, "--data-format=LEI16@24000", "-f", "-"], input=text.encode(), check=True)
+        sys.stdout.buffer.write(pathlib.Path(f.name).read_bytes())
+    sys.exit()
 d = pathlib.Path.home() / ".cache/kokoro"
-samples, rate = Kokoro(str(d / "kokoro-v1.0.onnx"), str(d / "voices-v1.0.bin")).create(sys.stdin.read(), voice="af_heart", lang="en-us")
+samples, rate = Kokoro(str(d / "kokoro-v1.0.onnx"), str(d / "voices-v1.0.bin")).create(text, voice="af_heart", lang="en-us")
 out = io.BytesIO()
 soundfile.write(out, samples, rate, format="WAV", subtype="PCM_16")
 sys.stdout.buffer.write(out.getvalue())

@@ -152,8 +152,8 @@ function viseme() {
   return p < 0.85 ? s.shapes[Math.floor(p / 0.85 * s.shapes.length)] : null // closed between syllables
 }
 let muted = false, q = Promise.resolve(), audio = null, rate = 1
-// Kokoro (female voice) for English text, synthesized on the server (an iPad cannot): see examples/panes/tts.
-// It cannot read Vietnamese, which stays on the browser voice.
+// Voices are synthesized on the server (an iPad cannot run Kokoro, and mutes the browser voice): see examples/panes/tts.
+// VIET only picks the language of the browser voice, the fallback.
 const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
 const hush = () => { speechSynthesis.cancel(); audio?.stop() }
 // browsers only let audio start after a click or key press in this frame; resume on each one
@@ -173,7 +173,7 @@ function say(text) {
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent()
-    if (!VIET.test(text.normalize("NFC")) && actx.state === "running") {
+    if (actx.state === "running") {
       try {
         const { wav } = await api("/api/tts", { method: "POST", body: { text } })
         const buf = await actx.decodeAudioData(Uint8Array.from(atob(wav), c => c.charCodeAt(0)).buffer)
@@ -182,7 +182,7 @@ function say(text) {
         // stretch the estimated mouth timeline over the real audio length
         rate = ((syl.at(-1)?.t || 0) + SYL) / buf.duration
         audio = a; start(); return a.start()
-      } catch (e) { audio = null; st("giọng Kokoro lỗi: " + e.message) } // fall back to the browser voice
+      } catch (e) { audio = null; st("giọng từ máy chủ lỗi: " + e.message) } // fall back to the browser voice
     }
     const u = new SpeechSynthesisUtterance(text)
     u.lang = VIET.test(text.normalize("NFC")) ? "vi-VN" : "en-US"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null
