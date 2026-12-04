@@ -19,7 +19,7 @@
 </style>
 <canvas id="gl"></canvas>
 <div id="st">đang khởi động…</div>
-<div id="cfg"><label class="b" title="Chọn file .vrm">VRM<input type="file" id="file" accept=".vrm"></label><button id="mute" title="Bật/tắt giọng nói">🔊</button></div>
+<div id="cfg"><label class="b" title="Chọn file .vrm">VRM<input type="file" id="file" accept=".vrm"></label><button id="snd" title="Mở lại âm thanh">Bật tiếng</button><button id="mute" title="Bật/tắt giọng nói">🔊</button></div>
 <div id="sub"></div>
 <form id="f"><input type="text" id="q" placeholder="Giao việc cho trợ lý…" autocomplete="off"><button>Gửi</button></form>
 <script src="/ext/sdk.js"></script>
@@ -164,15 +164,17 @@ if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web
 // temporary: what each tap does to the audio context, written to the pane's data file
 const taps = []
 const note = x => { taps.push(x); api("/api/ext/assistant/data").then(d => api("/api/ext/assistant/data", { method: "PUT", body: { ...d, diag: taps.slice(-12) } })).catch(() => {}) }
-function unlock(e) {
+function unlock(e, force) {
   const before = actx.state
   setTimeout(() => note(`${e.type} ${before} -> ${actx.state}`), 600)
-  if (before === "running") return
+  if (before === "running" && !force) return
   actx.close().catch(() => {}); actx = new AudioContext()
   actx.resume().catch(err => note("resume: " + err.message))
   const s = actx.createBufferSource(); s.buffer = actx.createBuffer(1, 1, 22050); s.connect(actx.destination); s.start() // old iOS wants a sound started
 }
-for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS addEventListener(ev, unlock)
+for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS addEventListener(ev, e => { if (e.target !== $("snd")) unlock(e) })
+// the button always starts a fresh context (output switched while it still says "running"), then speaks a test
+$("snd").onclick = e => { hush(); unlock(e, true); muted = false; $("mute").textContent = "🔊"; setTimeout(() => say("Đã bật tiếng."), 300) }
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#~|]|^>/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
 // chunks: sentences, and the comma parts of long ones
