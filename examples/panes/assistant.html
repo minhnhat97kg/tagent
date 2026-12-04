@@ -63,8 +63,9 @@ function loadVRM(url) {
     vrm = m; scene.add(m.scene)
     // arms down: the default pose is a T-pose
     const h = m.humanoid
-    h.getNormalizedBoneNode("leftUpperArm")?.rotation.set(0, 0, -1.2)
-    h.getNormalizedBoneNode("rightUpperArm")?.rotation.set(0, 0, 1.2)
+    const down = m.meta.metaVersion === "0" ? -1.2 : 1.2 // VRM0 bone axes are mirrored
+    h.getNormalizedBoneNode("leftUpperArm")?.rotation.set(0, 0, -down)
+    h.getNormalizedBoneNode("rightUpperArm")?.rotation.set(0, 0, down)
     const head = h.getNormalizedBoneNode("head")?.getWorldPosition(new THREE.Vector3())
     if (head) { cam.position.y = head.y - 0.05; cam.lookAt(0, head.y - 0.1, 0) }
     st(agentPane ? `agent ${agentPane}` : "avatar sẵn sàng")
@@ -131,13 +132,17 @@ async function poll() {
     if (primed) items.filter(i => i.role === "assistant" && i.text).forEach(i => say(i.text))
     primed = true
     st(`agent ${agentPane} · ${r.status}`)
-  } catch (e) { st("lỗi: " + e.message) }
+  } catch (e) {
+    st("lỗi: " + e.message)
+    // the agent's pane is gone (closed/killed): find or create it again
+    if (/not an agent pane/.test(e.message)) { agentPane = null; cursor = null; await ensureAgent(await api("/api/ext/assistant/data").catch(() => ({})) || {}).catch(err => st("lỗi: " + err.message)) }
+  }
 }
 $("f").onsubmit = async e => {
   e.preventDefault()
   const text = $("q").value.trim(); if (!text || !agentPane) return
   $("q").value = ""; speechSynthesis.cancel(); $("sub").textContent = "…"
-  try { await api("/api/pane/send", { method: "POST", body: { pane: agentPane, data: text } }) } catch (err) { st("gửi lỗi: " + err.message) }
+  try { await api("/api/pane/send", { method: "POST", body: { pane: agentPane, data: text } }) } catch (err) { st("gửi lỗi: " + err.message); if (/not an agent pane/.test(err.message)) poll() }
 }
 $("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f)) }
 
