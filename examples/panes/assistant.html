@@ -161,12 +161,13 @@ const actx = new AudioContext()
 if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web Audio is silent in silent mode otherwise
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => actx.resume())
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
-const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
+const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#~|]|^>/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
 function say(text) {
   text = clean(text); if (!text) return
-  $("sub").textContent = text
+  const spoken = text.replace(/<(laugh|breath|sigh)>/g, "") // the tags are for the server voice only
+  $("sub").textContent = spoken
   q = q.then(() => new Promise(async res => {
-    const syl = visemes(text)
+    const syl = visemes(spoken)
     let timer
     const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true }
     const end = () => { clearTimeout(timer); speaking = false; rate = 1; audio = null; res() }
@@ -184,7 +185,7 @@ function say(text) {
         audio = a; start(); return a.start()
       } catch (e) { audio = null; st("giọng từ máy chủ lỗi: " + e.message) } // fall back to the browser voice
     }
-    const u = new SpeechSynthesisUtterance(text)
+    const u = new SpeechSynthesisUtterance(spoken)
     u.lang = VIET.test(text.normalize("NFC")) ? "vi-VN" : "en-US"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null
     u.onstart = start
     u.onboundary = e => { const s = syl.findLast(s => s.at <= e.charIndex); if (s) lineT = s.t }
