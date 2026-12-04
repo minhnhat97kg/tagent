@@ -26,7 +26,7 @@
 <div id="st">đang khởi động…</div>
 <div id="cfg"><label class="b" title="Chọn file .vrm"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="file" id="file" accept=".vrm"></label><button id="snd" title="Bật/tắt tiếng"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button></div>
 <div id="sub"></div>
-<form id="f"><input type="text" id="q" placeholder="Giao việc cho trợ lý…" autocomplete="off"><button>Gửi</button></form>
+<form id="f"><input type="text" id="q" placeholder="Giao việc cho trợ lý…" autocomplete="off"><button type="button" id="go">Gửi</button></form>
 <script src="/ext/sdk.js"></script>
 <script type="importmap">
 { "imports": {
@@ -341,12 +341,14 @@ async function poll() {
     if (/not an agent pane/.test(e.message)) { agentPane = null; cursor = null; primed = false; await ensureAgent(await api("/api/ext/assistant/data").catch(() => ({})) || {}).catch(err => st("lỗi: " + err.message)) }
   }
 }
-$("f").onsubmit = async e => {
-  e.preventDefault()
+// a sandboxed pane (allow-scripts only) never gets a form submit: the browser blocks it before the submit event, so Send is a button click and Enter in the field
+const send = async () => {
   const text = $("q").value.trim(); if (!text || !agentPane) return
   $("q").value = ""; hush(); $("sub").textContent = "…"
   try { await api("/api/pane/send", { method: "POST", body: { pane: agentPane, data: text } }) } catch (err) { st("gửi lỗi: " + err.message); if (/not an agent pane/.test(err.message)) poll() }
 }
+$("go").onclick = send
+$("q").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send() } }
 $("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f)) }
 
 const saved = await api("/api/ext/assistant/data").catch(() => ({})) || {}
