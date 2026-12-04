@@ -160,7 +160,7 @@ let muted = false, q = Promise.resolve(), audio = null, rate = 1
 // Voices are synthesized on the server (an iPad cannot run Kokoro, and mutes the browser voice): see examples/panes/tts.
 // VIET only picks the language of the browser voice, the fallback.
 const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
-const hush = () => { speechSynthesis.cancel(); audio?.stop() }
+const hush = () => { speechSynthesis.cancel(); audio?.stop(); audio?.onended?.() }
 // browsers only let audio start after a click or key press in this frame; resume on each one
 let actx = new AudioContext()
 if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web Audio is silent in silent mode otherwise
@@ -193,9 +193,10 @@ function say(text) {
   q = q.then(() => new Promise(async res => {
     $("sub").textContent = spoken // when its turn comes: all chunks arrive at once, the last one would hide the rest
     const syl = visemes(spoken)
-    let timer
+    let timer, done = false
     const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true; feel = text.match(/<(laugh|sigh)>/)?.[1] }
-    const end = () => { clearTimeout(timer); speaking = false; rate = 1; audio = null; res() }
+    // idempotent: hush() and the fallback timer may end a clip whose onended fires later
+    const end = () => { if (done) return; done = true; clearTimeout(timer); audio?.stop(); speaking = false; rate = 1; audio = null; res() }
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent()
@@ -207,7 +208,9 @@ function say(text) {
         a.buffer = buf; a.connect(actx.destination); a.onended = end
         // stretch the estimated mouth timeline over the real audio length
         rate = ((syl.at(-1)?.t || 0) + SYL) / buf.duration
-        audio = a; start(); return a.start()
+        audio = a; start(); a.start()
+        timer = setTimeout(end, (buf.duration + 1) * 1000) // fallback: onended never fires if the context died mid-clip
+        return
       } catch (e) { audio = null; st("giọng từ máy chủ lỗi: " + e.message) } // fall back to the browser voice
     }
     const u = new SpeechSynthesisUtterance(spoken)
