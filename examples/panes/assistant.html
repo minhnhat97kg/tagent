@@ -50,7 +50,7 @@ const scene = new THREE.Scene()
 const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
 cam.position.set(0, 1.35, 1.9)
 scene.add(new THREE.DirectionalLight(0xffffff, Math.PI), new THREE.AmbientLight(0xffffff, 0.6))
-let vrm = null, mouth = 0, speaking = false, nextBlink = 2, blink = 0
+let vrm = null, mouth = {}, speaking = false, nextBlink = 2, blink = 0
 const resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix() }
 addEventListener("resize", resize); resize()
 
@@ -80,9 +80,12 @@ renderer.setAnimationLoop(() => {
     if (nextBlink < 0) { blink = 0.15; nextBlink = 2 + Math.random() * 3 }
     blink = Math.max(0, blink - dt)
     ex.setValue("blink", blink > 0 ? 1 : 0)
-    const target = speaking ? Math.abs(Math.sin(t * 11)) * 0.7 : 0
-    mouth += (target - mouth) * Math.min(1, dt * 18)
-    ex.setValue("aa", mouth)
+    if (speaking) lineT += dt
+    const shape = speaking ? viseme() : null
+    for (const k of ["aa", "ih", "ou", "ee", "oh"]) {
+      mouth[k] = (mouth[k] || 0) + ((k === shape ? 0.8 : 0) - (mouth[k] || 0)) * Math.min(1, dt * 18)
+      ex.setValue(k, mouth[k])
+    }
     ex.setValue("happy", speaking ? 0.25 : 0)
     vrm.scene.position.y = Math.sin(t * 1.6) * 0.003 // breathing
     vrm.update(dt)
@@ -91,6 +94,24 @@ renderer.setAnimationLoop(() => {
 })
 
 // ---- voice ----
+// lip sync: one syllable per word (Vietnamese), mouth shapes taken from its vowels
+const VOWEL = { a: "aa", e: "ee", i: "ih", y: "ih", o: "oh", u: "ou" }
+const SYL = 0.22 // seconds per syllable at rate 1; ponytail: estimate, onboundary resyncs when the voice sends it
+let line = [], lineT = 0
+function visemes(text) {
+  let t = 0
+  return [...text.matchAll(/\S+/g)].map(m => {
+    const shapes = [...m[0].normalize("NFD").toLowerCase()].map(c => VOWEL[c] || (/\d/.test(c) ? "aa" : null)).filter(Boolean)
+    const s = { at: m.index, t, shapes }
+    t += SYL + (/[.,!?;:…]$/.test(m[0]) ? 0.25 : 0)
+    return s
+  })
+}
+function viseme() {
+  const s = line.findLast(s => s.t <= lineT)
+  const p = s ? (lineT - s.t) / SYL : 1
+  return p < 0.85 ? s.shapes[Math.floor(p / 0.85 * s.shapes.length)] : null // closed between syllables
+}
 let muted = false, q = Promise.resolve()
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) speechSynthesis.cancel() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
@@ -101,7 +122,9 @@ function say(text) {
   q = q.then(() => new Promise(res => {
     const u = new SpeechSynthesisUtterance(text)
     u.lang = "vi-VN"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith("vi")) || null
-    u.onstart = () => { speaking = true }
+    const syl = visemes(text)
+    u.onstart = () => { line = syl; lineT = 0; speaking = true }
+    u.onboundary = e => { const s = syl.findLast(s => s.at <= e.charIndex); if (s) lineT = s.t }
     u.onend = u.onerror = () => { speaking = false; res() }
     speechSynthesis.speak(u)
   }))
