@@ -74,7 +74,13 @@ These are tracked for later slices of the refactor, not enforced yet:
 - `cmd/tagent` holds about 5.5k lines of logic that belongs in `internal/`
   (CI step runner in `board_run.go`, `agentcli.go`, `task.go`; the
   MCP ticket and pane tools in `mcp.go`).
-- `sidebar/model.go` (about 1.9k lines) and `sidebar/board.go` are oversized.
+
+## Adding a TUI screen
+
+`sidebar/screen.go` is the registry: `screens` are the full views (first active
+wins, the list is the fallback) and `subScreens` are the sub-view bodies.
+Add an entry in order. An entry that owns keys names its `panes` key, and
+`screen_test.go` fails on duplicate names or a missing pane.
 
 ## Verifying a change
 

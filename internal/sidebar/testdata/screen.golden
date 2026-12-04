@@ -1,0 +1,588 @@
+=== help 60x30
+╭─ Agents ───────────────────────────────────────────────╮
+│   j k ↑ ↓     select agent                             │
+│   enter       on ! row: answers; again: jump to pane   │
+│   N           new agent                                │
+│   l           agent log                                │
+│   i           send prompt                              │
+│   R           rename agent                             │
+│   n           next agent needing you                   │
+│   1-4         answer open approval                     │
+│   space       quick action on first alert              │
+│   1-9         jump to window                           │
+│   /           filter                                   │
+│   r           switch repo                              │
+│   p           pin                                      │
+│   f           handoff sizing to this terminal (web-own │
+│   v x         select / delete worktrees                │
+│   S           clear subagents                          │
+│   u           undo                                     │
+│   t           agent definitions (Running / Definitions │
+│                                                        │
+│   ?  help                                              │
+│   ,  settings                                          │
+│   B  board config (default workflow, agents, triggers) │
+╰────────────────────────────────────────────────────────╯
+a all shortcuts  j/k scroll  esc close                      
+=== help all 60x30
+╭─ All shortcuts ────────────────────────────────────────╮
+│ Everywhere                                             │
+│   ?           help                                     │
+│   ,           settings                                 │
+│   B           board config (default workflow, agents,  │
+│   q           quit                                     │
+│   Tab S-Tab   next / previous card: Agents, Usage, Tas │
+│   [ ]         chart range (1 / 7 / 30 days)            │
+│   o           expand / collapse (prefix + A)           │
+│   Z           maximize the focused card (esc or q rest │
+│   M           move and resize the panes (saved per wid │
+│                                                        │
+│ Agents                                                 │
+│   j k ↑ ↓     select agent                             │
+│   enter       on ! row: answers; again: jump to pane   │
+│   N           new agent                                │
+│   l           agent log                                │
+│   i           send prompt                              │
+│   R           rename agent                             │
+│   n           next agent needing you                   │
+│   1-4         answer open approval                     │
+│   space       quick action on first alert              │
+│   1-9         jump to window                           │
+│   /           filter                                   │
+│   r           switch repo                              │
+│   p           pin                                      │
+│   f           handoff sizing to this terminal (web-own │
+╰────────────────────────────────────────────────────────╯
+j/k scroll  any other key closes                            
+=== help agents 60x30
+╭─ Agents ───────────────────────────────────────────────╮
+│   j k ↑ ↓     select agent                             │
+│   enter       on ! row: answers; again: jump to pane   │
+│   N           new agent                                │
+│   l           agent log                                │
+│   i           send prompt                              │
+│   R           rename agent                             │
+│   n           next agent needing you                   │
+│   1-4         answer open approval                     │
+│   space       quick action on first alert              │
+│   1-9         jump to window                           │
+│   /           filter                                   │
+│   r           switch repo                              │
+│   p           pin                                      │
+│   f           handoff sizing to this terminal (web-own │
+│   v x         select / delete worktrees                │
+│   S           clear subagents                          │
+│   u           undo                                     │
+│   t           agent definitions (Running / Definitions │
+│                                                        │
+│   ?  help                                              │
+│   ,  settings                                          │
+│   B  board config (default workflow, agents, triggers) │
+╰────────────────────────────────────────────────────────╯
+a all shortcuts  j/k scroll  esc close                      
+=== help 130x45
+╭─ Agents ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   j k ↑ ↓     select agent                                                                                                   │
+│   enter       on ! row: answers; again: jump to pane                                                                         │
+│   N           new agent                                                                                                      │
+│   l           agent log                                                                                                      │
+│   i           send prompt                                                                                                    │
+│   R           rename agent                                                                                                   │
+│   n           next agent needing you                                                                                         │
+│   1-4         answer open approval                                                                                           │
+│   space       quick action on first alert                                                                                    │
+│   1-9         jump to window                                                                                                 │
+│   /           filter                                                                                                         │
+│   r           switch repo                                                                                                    │
+│   p           pin                                                                                                            │
+│   f           handoff sizing to this terminal (web-owned rows only)                                                          │
+│   v x         select / delete worktrees                                                                                      │
+│   S           clear subagents                                                                                                │
+│   u           undo                                                                                                           │
+│   t           agent definitions (Running / Definitions tabs)                                                                 │
+│                                                                                                                              │
+│   ?  help                                                                                                                    │
+│   ,  settings                                                                                                                │
+│   B  board config (default workflow, agents, triggers)                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+a all shortcuts  j/k scroll  esc close                                                                                            
+=== help all 130x45
+╭─ All shortcuts ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Everywhere                                                                                                                   │
+│   ?           help                                                                                                           │
+│   ,           settings                                                                                                       │
+│   B           board config (default workflow, agents, triggers)                                                              │
+│   q           quit                                                                                                           │
+│   Tab S-Tab   next / previous card: Agents, Usage, Tasks, Workflows                                                          │
+│   [ ]         chart range (1 / 7 / 30 days)                                                                                  │
+│   o           expand / collapse (prefix + A)                                                                                 │
+│   Z           maximize the focused card (esc or q restores)                                                                  │
+│   M           move and resize the panes (saved per width); or drag a pane's title row to move it, its bottom-right corner to │
+│                                                                                                                              │
+│ Agents                                                                                                                       │
+│   j k ↑ ↓     select agent                                                                                                   │
+│   enter       on ! row: answers; again: jump to pane                                                                         │
+│   N           new agent                                                                                                      │
+│   l           agent log                                                                                                      │
+│   i           send prompt                                                                                                    │
+│   R           rename agent                                                                                                   │
+│   n           next agent needing you                                                                                         │
+│   1-4         answer open approval                                                                                           │
+│   space       quick action on first alert                                                                                    │
+│   1-9         jump to window                                                                                                 │
+│   /           filter                                                                                                         │
+│   r           switch repo                                                                                                    │
+│   p           pin                                                                                                            │
+│   f           handoff sizing to this terminal (web-owned rows only)                                                          │
+│   v x         select / delete worktrees                                                                                      │
+│   S           clear subagents                                                                                                │
+│   u           undo                                                                                                           │
+│   t           agent definitions (Running / Definitions tabs)                                                                 │
+│                                                                                                                              │
+│ Workflows vs board.yaml                                                                                                      │
+│   workflows   .tasks/workflows/*.yml define every flow (jobs, runs, loops)                                                   │
+│   board.yaml  roles, triggers and default_workflow only                                                                      │
+│   s / start   start with default_workflow or pick another workflow                                                           │
+│                                                                                                                              │
+│ Agents · Definitions                                                                                                         │
+│   t           back to the running agents                                                                                     │
+│   enter       show detail                                                                                                    │
+│   p           next tier (routing.yaml)                                                                                       │
+│   a           new agent                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+j/k scroll  any other key closes                                                                                                  
+=== help agents 130x45
+╭─ Agents ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   j k ↑ ↓     select agent                                                                                                   │
+│   enter       on ! row: answers; again: jump to pane                                                                         │
+│   N           new agent                                                                                                      │
+│   l           agent log                                                                                                      │
+│   i           send prompt                                                                                                    │
+│   R           rename agent                                                                                                   │
+│   n           next agent needing you                                                                                         │
+│   1-4         answer open approval                                                                                           │
+│   space       quick action on first alert                                                                                    │
+│   1-9         jump to window                                                                                                 │
+│   /           filter                                                                                                         │
+│   r           switch repo                                                                                                    │
+│   p           pin                                                                                                            │
+│   f           handoff sizing to this terminal (web-owned rows only)                                                          │
+│   v x         select / delete worktrees                                                                                      │
+│   S           clear subagents                                                                                                │
+│   u           undo                                                                                                           │
+│   t           agent definitions (Running / Definitions tabs)                                                                 │
+│                                                                                                                              │
+│   ?  help                                                                                                                    │
+│   ,  settings                                                                                                                │
+│   B  board config (default workflow, agents, triggers)                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+a all shortcuts  j/k scroll  esc close                                                                                            
+=== form i 60x30
+╭─ Send prompt to  ──────────────────────────────────────╮
+│                                                        │
+│ ❯ draft text▏                                          │
+╰────────────────────────────────────────────────────────╯
+
+enter send  esc cancel                                      
+=== form attach 60x30
+╭─ Attach file · local file path ────────────────────────╮
+│                                                        │
+│ ❯ draft text▏                                          │
+╰────────────────────────────────────────────────────────╯
+
+enter attach  esc cancel                                    
+=== form i 130x45
+╭─ Send prompt to  ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                              │
+│ ❯ draft text▏                                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+enter send  esc cancel                                                                                                            
+=== form attach 130x45
+╭─ Attach file · local file path ──────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                              │
+│ ❯ draft text▏                                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+enter attach  esc cancel                                                                                                          
+=== narrow list 40x30
+▌ claude-main                  main  
+  codex-fix                           ▲ 
+  plain                                 
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+
+── board · tagent ──────────────────────
+TODO @builder 
+DOING @builder 
+REVIEW @builder 
+BLOCKED @builder 
+DONE @builder 
++1 earlier · o expand
+ o ⇱ expand     j/k move  ? help
+=== narrow list 60x30
+▌ claude-main                                      main  
+  codex-fix                                               ▲ 
+  plain                                                     
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+
+── board · tagent ──────────────────────────────────────────
+TODO @builder 
+DOING @builder 
+REVIEW @builder 
+BLOCKED @builder 
+DONE @builder 
++1 earlier · o expand
+ o ⇱ expand     j/k move  ? help  enter jump  n next alert
+=== horizontal list 100x30
+                                 ▌ claude-main           main                                    
+                                   codex-fix                    ▲ ── board · tagent ────────────────
+                                   plain                          TODO @builder                     
+                                                                  DOING @builder                    
+                                                                  REVIEW @builder                   
+                                                                  BLOCKED @builder                  
+                                                                  DONE @builder                     
+                                                                  +1 earlier · o expand             
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ o ⇱ expand     j/k move  ? help  enter jump  n next alert  space act  , settings  / filter
+=== board config 60x30
+tagent · kanban                         ? help · , settings
+┏━ Board config · .tasks/board.yaml ━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Default workflow  none (pick one when starting a ticket) ┃
+┃ 0 roles · 0 triggers · lanes: todo, in progress, blocke… ┃
+┃                                                          ┃
+┃ Roles                                                    ┃
+┃   none                                                   ┃
+┃                                                          ┃
+┃ Triggers                                                 ┃
+┃   none                                                   ┃
+┃                                                          ┃
+┃ max_fires_per_hour: 0 · run: commands execute locally ·… ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ B ━┛
+esc close  enter default  j/k scroll  E edit  ? help      …
+=== board config 100x30
+tagent · kanban                                                                 ? help · , settings
+┏━ Board config · .tasks/board.yaml ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Default workflow  none (pick one when starting a ticket)                                         ┃
+┃ 0 roles · 0 triggers · lanes: todo, in progress, blocked, done                                   ┃
+┃                                                                                                  ┃
+┃ Roles                                                                                            ┃
+┃   none                                                                                           ┃
+┃                                                                                                  ┃
+┃ Triggers                                                                                         ┃
+┃   none                                                                                           ┃
+┃                                                                                                  ┃
+┃ max_fires_per_hour: 0 · run: commands execute locally · E edit                                   ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┃                                                                                                  ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ B ━┛
+esc close  enter default  j/k scroll  E edit  ? help                                              …
+=== board config 130x45
+tagent · kanban                                                                                               ? help · , settings
+┏━ Board config · .tasks/board.yaml ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Default workflow  none (pick one when starting a ticket)                                                                       ┃
+┃ 0 roles · 0 triggers · lanes: todo, in progress, blocked, done                                                                 ┃
+┃                                                                                                                                ┃
+┃ Roles                                                                                                                          ┃
+┃   none                                                                                                                         ┃
+┃                                                                                                                                ┃
+┃ Triggers                                                                                                                       ┃
+┃   none                                                                                                                         ┃
+┃                                                                                                                                ┃
+┃ max_fires_per_hour: 0 · run: commands execute locally · E edit                                                                 ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ B ━┛
+esc close  enter default  j/k scroll  E edit  ? help                                                                            …
+=== agent detail 60x30
+tagent · tagent                         ? help · , settings
+┏━ Running  [Definitions] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ No agents · a add                                        ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+esc back  p tier  e edit  ? help                          …
+=== agent detail 130x45
+tagent · tagent                                                                                               ? help · , settings
+┏━ Running  [Definitions] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ No agents · a add                                                                                                              ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┃                                                                                                                                ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+esc back  p tier  e edit  ? help                                                                                                …
+=== task detail 60x30
+tagent · kanban                         ? help · , settings
+┏━ [Details]  Chat  Activity  Run ━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ╭─ #1  ○ todo  type none  m move · H/L ────────────────╮ ┃
+┃ │ First card                                           │ ┃
+┃ │ Assignee   builder · @ assign                        │ ┃
+┃ │ Due        2020-12-01 · overdue                      │ ┃
+┃ │ Auto-start off · U on                                │ ┃
+┃ │ Created    — · updated —                             │ ┃
+┃ ╰──────────────────────────────────────────────────────╯ ┃
+┃                                                          ┃
+┃ ╭─ Description · e edit ───────────────────────────────╮ ┃
+┃ │ Description                                          │ ┃
+┃ ╰──────────────────────────────────────────────────────╯ ┃
+┃ ╭─ Attachments 0 · a view · A attach ──────────────────╮ ┃
+┃ │ None                                                 │ ┃
+┃ ╰──────────────────────────────────────────────────────╯ ┃
+┃ ╭─ Dependencies 0 · D edit ────────────────────────────╮ ┃
+┃ │ None                                                 │ ┃
+┃ ╰──────────────────────────────────────────────────────╯ ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┃                                                          ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+esc close  tab/1-4 tabs  j/k scroll  e edit  c comment  ? …
+=== task detail 100x30
+tagent · kanban                                                                 ? help · , settings
+╭─ ☷ Tasks  [todo 2]  ▶0  !0  ✓1  ⊘0 ─────────────────────╮┏━ [Details]  Chat  Activity  Run ━━━━━┓
+│ ▌ ● #1 First card                                        │┃ ╭─ #1  ○ todo  type none  m move …─╮ ┃
+│   ● #2 Second card                                       │┃ │ First card                       │ ┃
+│                                                          │┃ │ Assignee   builder · @ assign    │ ┃
+│                                                          │┃ │ Due        2020-12-01 · overdue  │ ┃
+│                                                          │┃ │ Auto-start off · U on            │ ┃
+│                                                          │┃ │ Created    — · updated —         │ ┃
+│                                                          │┃ ╰──────────────────────────────────╯ ┃
+│                                                          │┃                                      ┃
+│                                                          │┃ ╭─ Description · e edit ───────────╮ ┃
+│                                                          │┃ │ Description                      │ ┃
+│                                                          │┃ ╰──────────────────────────────────╯ ┃
+│                                                          │┃ ╭─ Attachments 0 · a view · A att…─╮ ┃
+│                                                          │┃ │ None                             │ ┃
+│                                                          │┃ ╰──────────────────────────────────╯ ┃
+│                                                          │┃ ╭─ Dependencies 0 · D edit ────────╮ ┃
+│                                                          │┃ │ None                             │ ┃
+│                                                          │┃ ╰──────────────────────────────────╯ ┃
+│                                                          │┃                                      ┃
+│                                                          │┃                                      ┃
+│                                                          │┃                                      ┃
+│                                                          │┃                                      ┃
+│                                                          │┃                                      ┃
+│                                                          │┃                                      ┃
+│                                                          │┃                                      ┃
+│                                                          │┃                                      ┃
+│                                                          │┃                                      ┃
+╰───────────────────────────────────────────────── 1 of 2 ─╯┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+esc close  tab/1-4 tabs  j/k scroll  e edit  c comment  ? help                                    …
+=== task detail 160x40
+tagent · kanban                                                                                                                             ? help · , settings
+╭─ ☷ Tasks  [todo 2]  doing 0  blocked 0  done 1  closed 0 ───────────────────────────────────╮┏━ [Details]  Chat  Activity  Run ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ ▌ ● #1 First card                                                                            │┃ ╭─ #1  ○ todo  type none  m move · H/L ────────────────────╮ ┃
+│   ● #2 Second card                                                                           │┃ │ First card                                               │ ┃
+│                                                                                              │┃ │ Assignee   builder · @ assign                            │ ┃
+│                                                                                              │┃ │ Due        2020-12-01 · overdue                          │ ┃
+│                                                                                              │┃ │ Auto-start off · U on                                    │ ┃
+│                                                                                              │┃ │ Created    — · updated —                                 │ ┃
+│                                                                                              │┃ ╰──────────────────────────────────────────────────────────╯ ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃ ╭─ Description · e edit ───────────────────────────────────╮ ┃
+│                                                                                              │┃ │ Description                                              │ ┃
+│                                                                                              │┃ ╰──────────────────────────────────────────────────────────╯ ┃
+│                                                                                              │┃ ╭─ Attachments 0 · a view · A attach ──────────────────────╮ ┃
+│                                                                                              │┃ │ None                                                     │ ┃
+│                                                                                              │┃ ╰──────────────────────────────────────────────────────────╯ ┃
+│                                                                                              │┃ ╭─ Dependencies 0 · D edit ────────────────────────────────╮ ┃
+│                                                                                              │┃ │ None                                                     │ ┃
+│                                                                                              │┃ ╰──────────────────────────────────────────────────────────╯ ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+│                                                                                              │┃                                                              ┃
+╰───────────────────────────────────────────────────────────────────────────────────── 1 of 2 ─╯┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+esc close  tab/1-4 tabs  j/k scroll  e edit  c comment  ? help                                                                                                …

@@ -515,22 +515,22 @@ const expandButton = " o ⇱ expand "
 // repo-picker/delete-confirmation popup when one is open — built ahead of
 // time in Update/syncViewport) plus the fixed key-hint line at the bottom.
 func (m Model) View() string {
-	if m.helpOpen {
-		return m.helpView()
-	}
-	if m.taskForm != "" { // also in the narrow sidebar (N, R): an unseen form would swallow keys
-		return m.taskFormView()
-	}
-	if m.dashboard && !m.popup.IsRepoOpen() && !m.removeConfirmOpen && !m.filterEditing {
-		return m.dashboardView()
-	}
 	width := m.width
 	if width <= 0 {
 		width = fallbackWidth
 	}
-	if m.horizontal() {
-		return m.horizontalView(width)
+	for _, s := range screens {
+		if s.active(m) {
+			return s.view(m, width)
+		}
 	}
+	return "" // unreachable: the list screen is always active
+}
+
+// listView is the narrow sidebar: the agent list (or the popup built ahead of
+// time in Update/syncViewport), the shared-context board in the free rows, the
+// avatar above it, and the key hints at the bottom.
+func (m Model) listView(width int) string {
 	list := m.viewport.View()
 	if ctx := m.contextLines(width); len(ctx) > 0 {
 		lines := strings.Split(list, "\n")
