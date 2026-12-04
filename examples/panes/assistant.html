@@ -155,10 +155,10 @@ let muted = false, q = Promise.resolve(), audio = null, rate = 1
 // Kokoro (female voice) for English text; it cannot read Vietnamese, which stays on the browser voice.
 // ponytail: synthesis runs on the main thread (avatar stalls while it works); move to a Worker if that bothers
 const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
-let kokoro = null
+let kokoro = null, voice = "đang tải Kokoro…" // shown in the status line, which poll() rewrites
 import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm")
-  .then(m => m.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8", device: "wasm" }))
-  .then(k => { kokoro = k; st("Kokoro sẵn sàng") }, e => st("không tải được Kokoro: " + e.message))
+  .then(m => m.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", { dtype: "q8", device: "wasm", progress_callback: p => { if (p.file?.endsWith(".onnx") && p.progress) voice = `đang tải Kokoro ${Math.round(p.progress)}%` } }))
+  .then(k => { kokoro = k; voice = "Kokoro sẵn sàng" }, e => { voice = "không tải được Kokoro: " + e.message })
 const hush = () => { speechSynthesis.cancel(); if (audio) { audio.pause(); audio.onended() } }
 $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
@@ -182,7 +182,7 @@ function say(text) {
         a.onplaying = () => { rate = ((syl.at(-1)?.t || 0) + SYL) / (wav.audio.length / wav.sampling_rate); start() }
         audio = a
         return await a.play()
-      } catch (e) { audio = null; st("Kokoro lỗi: " + e.message) } // fall back to the browser voice
+      } catch (e) { audio = null; voice = "Kokoro lỗi: " + e.message } // fall back to the browser voice
     }
     const u = new SpeechSynthesisUtterance(text)
     u.lang = VIET.test(text.normalize("NFC")) ? "vi-VN" : "en-US"; u.voice = speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2))) || null
@@ -222,7 +222,7 @@ async function poll() {
     // the first read only skips history: an existing agent's old replies are not spoken again
     if (primed) items.filter(i => i.role === "assistant" && i.text).forEach(i => say(i.text))
     primed = true
-    st(`agent ${agentPane} · ${r.status}`)
+    st(`agent ${agentPane} · ${r.status} · ${voice}`)
   } catch (e) {
     st("lỗi: " + e.message)
     // the agent's pane is gone (closed/killed): find or create it again
