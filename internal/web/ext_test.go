@@ -206,7 +206,7 @@ func TestExtLive2DServesOnlyTheModelFolder(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "m.json"), []byte("{}"), 0o644)
 	os.WriteFile(filepath.Join(cfg, "secret.txt"), []byte("secret"), 0o644)
 	// no cookie: a sandboxed pane's request
-	if w := extReq(h, "GET", "/ext/live2d/Amika/m.json", "", false); w.Code != 200 || w.Body.String() != "{}" || w.Header().Get("Access-Control-Allow-Origin") != "*" {
+	if w := extReq(h, "GET", "/ext/live2d/Amika/m.json", "", false); w.Code != 200 || w.Body.String() != "{}" || w.Header().Get("Access-Control-Allow-Origin") != "*" || w.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("model file: %d %q", w.Code, w.Body.String())
 	}
 	if w := extReq(h, "GET", "/ext/live2d/Missing/x.json", "", false); w.Code != 404 || w.Header().Get("Access-Control-Allow-Origin") != "*" {

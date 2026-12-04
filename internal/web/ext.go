@@ -117,6 +117,7 @@ func (s *server) extLive2D(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-cache") // revalidated each time (304 when unchanged), so a new model shows at once; the model is ~40 MB
 	http.ServeFileFS(w, r, fsys, name)
 }
 

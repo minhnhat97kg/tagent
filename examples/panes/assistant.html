@@ -116,9 +116,8 @@ function animate(dt, t) {
     vrm.humanoid.getNormalizedBoneNode(b)?.rotation.set(x * s, y, z * s)
   }
 }
-renderer.setAnimationLoop(() => {
+const frame = () => {
   const dt = clock.getDelta(), t = clock.elapsedTime
-  if (l2dOn) return // the Live2D canvas is showing
   if (vrm) {
     const ex = vrm.expressionManager
     nextBlink -= dt
@@ -138,7 +137,8 @@ renderer.setAnimationLoop(() => {
     vrm.update(dt)
   }
   renderer.render(scene, cam)
-})
+}
+renderer.setAnimationLoop(frame)
 
 // ---- voice ----
 // lip sync: one syllable per word (Vietnamese), mouth shapes taken from its vowels
@@ -237,8 +237,9 @@ const L2D_LIBS = ["https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore
 const L2D_DIR = "/ext/live2d/Amika/"
 const CUE_GROUP = { laugh: "Laugh", sigh: "Sigh", breath: "Breath" } // motion group played when the tag starts
 const CUE_FACE = { laugh: "Mouth_Happy", sigh: "Mouth_slightsad" }   // expression while the sentence is spoken
-const showL2D = on => { l2dOn = on; $("gl").hidden = on; $("l2d").hidden = !on }
-const loadScript = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("không tải được " + src)); document.head.append(s) })
+const showL2D = on => { l2dOn = on; $("gl").hidden = on; $("l2d").hidden = !on; renderer.setAnimationLoop(on ? null : frame) } // the VRM loop stops while Live2D shows
+// async=false: the libraries download in parallel but run in the listed order (cubismcore, pixi, then the plugin)
+const loadScripts = srcs => Promise.all(srcs.map(src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.async = false; s.onload = ok; s.onerror = () => no(new Error("không tải được " + src)); document.head.append(s) })))
 // the Live2D state is a note on the status line, set at each step and kept after the agent poll rewrites the line
 const l2dSay = msg => { l2dNote = " · Live2D: " + msg; $("st").textContent = $("st").textContent.replace(/ · Live2D:.*$/s, "") + l2dNote }
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`quá ${ms / 1000}s: ${what}`)), ms))])
@@ -249,8 +250,10 @@ async function loadLive2D() { // any failure is named on the status line; the VR
 }
 async function loadLive2DModel() {
   l2dSay("đang tải model…")
-  const json = await (await getOK(L2D_DIR + "AmikaV4.model3.json")).json()
-  const banks = (await (await getOK(L2D_DIR + "banks.json")).json()).banks // the clips OpenAmika plays for each emotion
+  if (!window.PIXI?.live2d) l2dSay("đang tải thư viện…")
+  const libs = window.PIXI?.live2d ? null : loadScripts(L2D_LIBS)
+  const [json, bj] = await Promise.all([getOK(L2D_DIR + "AmikaV4.model3.json").then(r => r.json()), getOK(L2D_DIR + "banks.json").then(r => r.json()), libs])
+  const banks = bj.banks // the clips OpenAmika plays for each emotion
   const clips = key => (banks[key]?.movements || []).map(m => ({ File: m.name + ".motion3.json" }))
   json.url = L2D_DIR + "AmikaV4.model3.json" // file names in the json resolve against it
   json.FileReferences.Motions = { // the json lists two; the library plays "Idle" by itself while nothing else runs
@@ -261,7 +264,6 @@ async function loadLive2DModel() {
     Gesture: ["polite_smile", "casual_playful", "casual_very_happy", "casual_caring", "casual_happy", "casual_surprise", "casual_relieved", "serious_neutral"].flatMap(clips),
     Breath: ["breathy1.1", "breathy1111"].map(n => ({ File: n + ".motion3.json" })),
   }
-  if (!window.PIXI?.live2d) { l2dSay("đang tải thư viện…"); for (const src of L2D_LIBS) await loadScript(src) }
   if (!l2d) {
     // backing store at device pixels (Pixi defaults to 1x, which looks blurry on phones); capped at 3 for speed
     l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true, antialias: true, resolution: Math.min(devicePixelRatio || 1, 3) }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, gestureAt: 0, key: null }
@@ -272,18 +274,22 @@ async function loadLive2DModel() {
   const gl = document.createElement("canvas").getContext("webgl2") || document.createElement("canvas").getContext("webgl")
   if (!gl) throw new Error("trình duyệt không có WebGL")
   const max = gl.getParameter(gl.MAX_TEXTURE_SIZE)
-  for (const t of json.FileReferences.Textures) {
+  await Promise.all(json.FileReferences.Textures.map(async t => {
     const head = new DataView(await (await getOK(L2D_DIR + t)).arrayBuffer(), 0, 24) // PNG header: width, height
     const px = Math.max(head.getUint32(16), head.getUint32(20))
     if (px > max) throw new Error(`GPU chỉ nhận texture ${max} px, model cần ${px} px`)
-  }
-  const model = await PIXI.live2d.Live2DModel.from(json)
+  }))
+  // no motion preload: the Idle clips are ~10 MB, fetched when they play; autoInteract off: our gaze below replaces its
+  const model = await PIXI.live2d.Live2DModel.from(json, { motionPreload: "NONE", autoInteract: false })
   if (L.model) { L.app.stage.removeChild(L.model); L.model.destroy() }
   L.model = model; L.key = null
   L.app.stage.addChild(model)
   L.fit = () => { model.scale.set(1); model.anchor.set(0.5, 0.5); model.scale.set(Math.min(innerWidth / model.width, innerHeight / model.height) * 0.9); model.position.set(innerWidth / 2, innerHeight / 2) }
   L.fit()
-  for (const ev of ["pointerdown", "pointermove"]) addEventListener(ev, e => model.focus(e.clientX, e.clientY)) // gaze follows the finger or mouse
+  // gaze follows the finger or mouse and returns to the middle 1.5 s after it stops; taps on the controls do not move it
+  let gazeT = 0
+  const gaze = e => { if (e.target.closest?.("button,input,textarea,select,label,a")) return; model.focus(e.clientX, e.clientY); clearTimeout(gazeT); gazeT = setTimeout(() => model.focus(innerWidth / 2, innerHeight / 2), 1500) }
+  for (const ev of ["pointerdown", "pointermove"]) addEventListener(ev, gaze)
   const core = model.internalModel.coreModel
   const setP = (id, v) => { if (core.getParameterIndex(id) >= 0) core.setParameterValueById(id, v) }
   model.internalModel.on("beforeModelUpdate", () => { // after the motions, before the frame: our values win
