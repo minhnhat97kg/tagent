@@ -161,10 +161,15 @@ const hush = () => { speechSynthesis.cancel(); audio?.stop() }
 let actx = new AudioContext()
 if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web Audio is silent in silent mode otherwise
 // iOS can leave a context dead (locked at load, output device switched): replace it inside the gesture
-function unlock() {
-  if (actx.state === "running") return
+// temporary: what each tap does to the audio context, written to the pane's data file
+const taps = []
+const note = x => { taps.push(x); api("/api/ext/assistant/data").then(d => api("/api/ext/assistant/data", { method: "PUT", body: { ...d, diag: taps.slice(-12) } })).catch(() => {}) }
+function unlock(e) {
+  const before = actx.state
+  setTimeout(() => note(`${e.type} ${before} -> ${actx.state}`), 600)
+  if (before === "running") return
   actx.close().catch(() => {}); actx = new AudioContext()
-  actx.resume()
+  actx.resume().catch(err => note("resume: " + err.message))
   const s = actx.createBufferSource(); s.buffer = actx.createBuffer(1, 1, 22050); s.connect(actx.destination); s.start() // old iOS wants a sound started
 }
 for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS addEventListener(ev, unlock)
@@ -251,6 +256,7 @@ $("f").onsubmit = async e => {
 }
 $("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f)) }
 
+note("loaded " + actx.state)
 const saved = await api("/api/ext/assistant/data").catch(() => ({})) || {}
 loadVRM(saved.vrm || DEFAULT_VRM)
 try { await ensureAgent(saved); setInterval(poll, 1500); poll() } catch (e) { st("không tạo được agent: " + e.message) }
