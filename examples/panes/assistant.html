@@ -16,10 +16,14 @@
   #st { position: fixed; top: 8px; left: 12px; color: var(--dim); font-size: 11px }
   #cfg { position: fixed; top: 6px; right: 8px; display: flex; gap: 6px }
   #cfg input[type=file] { display: none }
+  #cfg button, #cfg label { padding: 8px; line-height: 0 }
+  #cfg svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  #snd .off, #snd.mute .on { display: none }
+  #snd.mute .off { display: inline }
 </style>
 <canvas id="gl"></canvas>
 <div id="st">đang khởi động…</div>
-<div id="cfg"><label class="b" title="Chọn file .vrm">VRM<input type="file" id="file" accept=".vrm"></label><button id="snd" title="Mở lại âm thanh">Bật tiếng</button><button id="mute" title="Bật/tắt giọng nói">🔊</button></div>
+<div id="cfg"><label class="b" title="Chọn file .vrm"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="file" id="file" accept=".vrm"></label><button id="snd" title="Bật/tắt tiếng"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button></div>
 <div id="sub"></div>
 <form id="f"><input type="text" id="q" placeholder="Giao việc cho trợ lý…" autocomplete="off"><button>Gửi</button></form>
 <script src="/ext/sdk.js"></script>
@@ -168,10 +172,15 @@ function unlock(e, force) {
   const s = actx.createBufferSource(); s.buffer = actx.createBuffer(1, 1, 22050); s.connect(actx.destination); s.start() // old iOS wants a sound started
 }
 for (const ev of ["pointerup", "touchend", "click", "keydown"]) // a touch pointerdown does not count on iOS
-  addEventListener(ev, e => { if (e.target !== $("snd")) unlock(e) })
-// the button always starts a fresh context (output switched while it still says "running"), then speaks a test
-$("snd").onclick = e => { hush(); unlock(e, true); muted = false; $("mute").textContent = "🔊"; setTimeout(() => say("Đã bật tiếng."), 300) }
-$("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) hush() }
+  addEventListener(ev, e => { if (!$("snd").contains(e.target)) unlock(e) })
+// one speaker button. Turning the sound on (muted, or the context still locked) starts a fresh context and says
+// a test; that also revives an output that died on a device switch: tap twice
+$("snd").onclick = e => {
+  muted = !muted && actx.state === "running"
+  $("snd").classList.toggle("mute", muted)
+  hush()
+  if (!muted) { unlock(e, true); setTimeout(() => say("Đã bật tiếng."), 300) }
+}
 const clean = s => s.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#~|]|^>/gm, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim()
 // chunks: sentences, and the comma parts of long ones
 const sentences = s => (s.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|$)/g) || []).flatMap(p => p.length > 100 ? p.match(/[\s\S]{40,}?(?:[,;:](?=\s)|$)|[\s\S]+$/g) : p)
