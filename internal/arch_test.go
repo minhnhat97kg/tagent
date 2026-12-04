@@ -32,7 +32,7 @@ var rank = map[string]int{
 	"frametest": 0, "git": 0, "library": 0, "memgraph": 0, "portscan": 0,
 	"process": 0, "report": 0, "roles": 0, "session": 0, "settings": 0,
 	"skill": 0, "toollabel": 0, "transcript": 0, "ummem": 0, "version": 0,
-	"workplace": 0, "adapter": 0,
+	"workplace": 0, "adapter": 0, "vieneu": 0,
 
 	// 1: tmux, pure data/logic on top of leaves.
 	"config": 1, "harnessusage": 1, "notify": 1, "panes": 1, "quota": 1,

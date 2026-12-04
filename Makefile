@@ -6,6 +6,13 @@ BIN := bin/tagent
 build:
 	go build -o $(BIN).new ./cmd/tagent && { [ "$$(uname -s)" != Darwin ] || codesign --force --sign - $(BIN).new; } && mv -f $(BIN).new $(BIN) || { rm -f $(BIN).new; exit 1; }
 
+# tts-server: VieNeu-TTS in Go (internal/vieneu) on 127.0.0.1:8766, in place of tts-server.py when
+# copied next to the tts script. Needs libaudiocpp from github.com/0xShug0/audio.cpp built with
+# -DAUDIOCPP_BUILD_C_API=ON; AUDIOCPP_LIB is the directory that holds it.
+tts-server:
+	@test -n "$(AUDIOCPP_LIB)" || { echo "make tts-server: set AUDIOCPP_LIB to the directory of libaudiocpp"; exit 1; }
+	CGO_LDFLAGS="-L$(AUDIOCPP_LIB) -Wl,-rpath,$(AUDIOCPP_LIB)" go build -tags audiocpp -o bin/tts-server ./cmd/tts-server
+
 BIN_DIR ?= $(HOME)/.local/bin
 # install.sh checkout that ~/.tmux.conf loads the plugin from
 SHARE_DIR ?= $(HOME)/.local/share/tagent

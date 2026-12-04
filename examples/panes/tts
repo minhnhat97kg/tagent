@@ -1,11 +1,17 @@
 #!/bin/sh
 # TTS for POST /api/tts: text on stdin, WAV on stdout. Copy tts and tts-server.py to <tagent config dir>
-# (chmod +x tts). Needs uv. The model stays loaded in tts-server.py, started on first use.
+# (chmod +x tts). Needs uv. The model stays loaded in the server, started on first use: tts-server (the Go
+# build, make tts-server, copied beside this script) when present, else tts-server.py.
 set -eu
 url=http://127.0.0.1:8766
 text=$(cat)
 if ! curl -s -m 2 -o /dev/null $url; then
-  nohup uv run --quiet --script "$(dirname "$0")/tts-server.py" >"${TMPDIR:-/tmp}/tts-server.log" 2>&1 </dev/null &
+  dir=$(dirname "$0")
+  if [ -x "$dir/tts-server" ]; then
+    nohup "$dir/tts-server" >"${TMPDIR:-/tmp}/tts-server.log" 2>&1 </dev/null &
+  else
+    nohup uv run --quiet --script "$dir/tts-server.py" >"${TMPDIR:-/tmp}/tts-server.log" 2>&1 </dev/null &
+  fi
   n=0
   until curl -s -m 2 -o /dev/null $url; do
     n=$((n + 1)); [ $n -lt 110 ] || { echo "tts-server did not start" >&2; exit 1; }; sleep 0.5
