@@ -47,10 +47,11 @@ func TestTranscriptAPI(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 
-	// Busy agent: the message is queued, not typed.
+	// Waiting agent: the message is queued, not typed.
+	fake.Set("waiting", "show", "-t", "%3", "-pv", tmux.PaneStatusOpt)
 	w = request(s, "POST", "/api/pane/send", `{"pane":"%3","data":"next step"}`, true)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"queued":true`) || len(queue.List("%3")) != 1 {
-		t.Fatalf("send while running: %d %s", w.Code, w.Body)
+		t.Fatalf("send while waiting: %d %s", w.Code, w.Body)
 	}
 }
 

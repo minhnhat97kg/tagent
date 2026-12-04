@@ -20,7 +20,7 @@ The mode is remembered per agent in this browser. The default is Chat on phones 
 - Each tool call as one line (`Edit Board.tsx`, `Bash go test ./...`); tap to see its input and output. Reasoning is collapsed.
 - A ticket the agent creates (MCP `task_add` or `tagent task add`) as its own card: `#id`, title and live status from the board, tap opens the ticket drawer.
 - A status line: working (with the current tool), waiting for approval, idle, or error.
-- A composer: Enter sends and Shift+Enter adds a newline on desktop; the send button works on touch. Messages go through the same queue as `tagent send`: while the agent is busy or waiting, they wait and are delivered when it is idle. Queued messages are listed.
+- A composer: Enter sends and Shift+Enter adds a newline on desktop; the send button works on touch. Messages are typed right away, also while the agent is working. Only while it waits on a question or approval are they queued (and listed) until it is idle.
 
 ## Approvals
 

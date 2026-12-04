@@ -68,8 +68,8 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// send types a message into the agent, or queues it while the agent is busy or waiting
-// (the same rule as `tagent send` without --now).
+// send types a message into the agent, also while it works (the harness takes it mid-turn). Only a
+// waiting agent queues it: typed text would answer the open question or approval.
 func (s *server) send(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.paneBody(w, r)
 	if !ok {
@@ -82,7 +82,7 @@ func (s *server) send(w http.ResponseWriter, r *http.Request) {
 	unlock := lockPaneInput(p.Pane)
 	defer unlock()
 	status := tmux.ParsePaneStatus(tmux.GetPaneOptionValue(p.Pane, tmux.PaneStatusOpt))
-	if queue.Busy(status) {
+	if status == tmux.StatusWaiting {
 		if _, _, err := queue.Push(p.Pane, p.Data); err != nil {
 			fail(w, err)
 			return
