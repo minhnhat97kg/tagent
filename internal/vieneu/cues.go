@@ -19,6 +19,23 @@ var cueTokens = map[string]string{
 
 var cueRE = regexp.MustCompile(`<(laugh|sigh|breath)>`)
 
+// Voice is a reference voice: the reference codes and speaker embedding files of a voice directory.
+type Voice struct{ ReferenceCodes, SpeakerEmbedding string }
+
+// pickVoice returns the voice for text: the first cue in it that has a voice of its own, else the
+// "neutral" voice, else def.
+func pickVoice(text string, voices map[string]Voice, def Voice) Voice {
+	for _, m := range cueRE.FindAllStringSubmatch(text, -1) {
+		if v, ok := voices[m[1]]; ok {
+			return v
+		}
+	}
+	if v, ok := voices["neutral"]; ok {
+		return v
+	}
+	return def
+}
+
 // Punctuation that stays on the piece before it, as _ATTACHING_PUNCT in phonemize_text.py.
 const attaching = ".,!?;:…)]}\"'’”"
 

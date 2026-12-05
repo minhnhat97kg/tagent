@@ -28,11 +28,12 @@ func main() {
 	g2pLib := flag.String("g2p-lib", filepath.Join(dir, "vieneu", "libsea_g2p_rs.dylib"), "sea-g2p shared library")
 	g2pDict := flag.String("g2p-dict", filepath.Join(dir, "vieneu", "sea_g2p.bin"), "sea-g2p dictionary")
 	threads := flag.Int("threads", 4, "ggml threads")
+	southMarker := flag.String("south-marker", filepath.Join(dir, "vieneu", "south-remap.on"), "when this file exists, phonemes are remapped to Southern pronunciation (experiment)")
 	flag.Parse()
 
 	eng, err := vieneu.Open(vieneu.Config{
 		Model: *model, ReferenceCodes: *codes, SpeakerEmbedding: *emb,
-		G2PLibrary: *g2pLib, G2PDict: *g2pDict, Threads: *threads,
+		G2PLibrary: *g2pLib, G2PDict: *g2pDict, Threads: *threads, SouthMarker: *southMarker, Voices: voiceDirs(filepath.Join(dir, "vieneu")),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -41,6 +42,25 @@ func main() {
 
 	log.Printf("tts-server listening on %s", *addr)
 	log.Fatal(http.ListenAndServe(*addr, handler(eng)))
+}
+
+// voiceDirs finds root/voice-laugh, voice-sigh and voice-neutral: each holds reference_codes.txt and
+// speaker.emb.txt, as voice/ does. A cue whose directory is incomplete has no voice of its own.
+func voiceDirs(root string) map[string]vieneu.Voice {
+	voices := map[string]vieneu.Voice{}
+	for _, cue := range []string{"laugh", "sigh", "neutral"} {
+		d := filepath.Join(root, "voice-"+cue)
+		v := vieneu.Voice{ReferenceCodes: filepath.Join(d, "reference_codes.txt"), SpeakerEmbedding: filepath.Join(d, "speaker.emb.txt")}
+		if _, err := os.Stat(v.ReferenceCodes); err != nil {
+			continue
+		}
+		if _, err := os.Stat(v.SpeakerEmbedding); err != nil {
+			continue
+		}
+		voices[cue] = v
+		log.Printf("voice %s: %s", cue, d)
+	}
+	return voices
 }
 
 func handler(eng *vieneu.Engine) http.Handler {

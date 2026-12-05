@@ -25,29 +25,32 @@ import (
 // Config names the files the engine loads. The text is phonemized here by sea-g2p, so the G2P
 // fields are required.
 type Config struct {
-	Model            string // vieneu-v3-turbo-q8_0.gguf
-	ReferenceCodes   string // the voice's reference_codes_file
-	SpeakerEmbedding string // the voice's speaker_embedding_file
-	G2PLibrary       string // libsea_g2p_rs (sea-g2p C ABI)
-	G2PDict          string // sea_g2p.bin
+	Model            string           // vieneu-v3-turbo-q8_0.gguf
+	ReferenceCodes   string           // the default voice's reference_codes_file
+	SpeakerEmbedding string           // the default voice's speaker_embedding_file
+	Voices           map[string]Voice // by cue name ("laugh", "sigh", "neutral"); see pickVoice
+	G2PLibrary       string           // libsea_g2p_rs (sea-g2p C ABI)
+	G2PDict          string           // sea_g2p.bin
 	Threads          int
+	SouthMarker      string // toggle file: when it exists, phonemes go through SouthRemap
 }
 
 // Engine keeps one warm session. Calls are serialized because the model is not
 // thread safe.
 type Engine struct {
-	mu               sync.Mutex
-	reg              *C.audiocpp_registry
-	model            *C.audiocpp_model
-	sess             *C.audiocpp_session
-	g2p              *g2p
-	referenceCodes   string
-	speakerEmbedding string
+	mu     sync.Mutex
+	reg    *C.audiocpp_registry
+	model  *C.audiocpp_model
+	sess   *C.audiocpp_session
+	g2p    *g2p
+	def    Voice
+	voices map[string]Voice
+	southMarker string // toggle file for SouthRemap; see southMarkerOn
 }
 
 // Open loads the model and opens a TTS session.
 func Open(c Config) (*Engine, error) {
-	e := &Engine{referenceCodes: c.ReferenceCodes, speakerEmbedding: c.SpeakerEmbedding}
+	e := &Engine{def: Voice{c.ReferenceCodes, c.SpeakerEmbedding}, voices: c.Voices, southMarker: c.SouthMarker}
 	if err := check(C.audiocpp_registry_create(nil, &e.reg), "registry"); err != nil {
 		return nil, err
 	}
@@ -92,15 +95,19 @@ func (e *Engine) Synthesize(text string) ([]float32, int, error) {
 	}
 	req := C.audiocpp_request_create()
 	defer C.audiocpp_request_free(req)
+	if southMarkerOn(e.southMarker) {
+		ph = SouthRemap(ph)
+	}
 	t := cstr(ph)
 	err = check(C.audiocpp_request_set_text(req, t, nil), "text")
 	free(t)
 	if err != nil {
 		return nil, 0, err
 	}
+	v := pickVoice(text, e.voices, e.def)
 	for key, val := range map[string]string{
-		"reference_codes_file":   e.referenceCodes,
-		"speaker_embedding_file": e.speakerEmbedding,
+		"reference_codes_file":   v.ReferenceCodes,
+		"speaker_embedding_file": v.SpeakerEmbedding,
 	} {
 		k, v := cstr(key), cstr(val)
 		err := check(C.audiocpp_request_set_option(req, k, v), "request option "+key)
