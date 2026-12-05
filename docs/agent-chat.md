@@ -70,13 +70,13 @@ receptionist/intake harness was removed; this path replaces it.
 
 ## Per-ticket chat (UI)
 
-The ticket panel has a **Chat** tab next to Details, Activity and Run — the same
-tab in the web drawer and in the sidebar's ticket drawer (`1`-`4`, `Tab`).
+The sidebar's ticket drawer has a **Chat** tab next to Details, Activity and Run
+(`1`-`4`, `Tab`). The web ticket drawer has no Chat tab: its tabs are Details,
+Changes, Activity and Run.
 
-- **Web**: `GET /api/tickets/<id>/chat` decides the tab. With no pane yet the tab
-  offers **Start chat**; `POST` spawns it with the ticket context. The conversation
-  is the ordinary Chat view of that pane (status line, queued messages, approval
-  excerpt, Open in Terminal).
+- **Web**: `GET /api/tickets/<id>/chat` and `POST` still serve the per-ticket chat
+  (status line, queued messages, approval excerpt, Open in Terminal) for other
+  callers; the drawer no longer shows it.
 - **TUI**: the tab shows the pane's transcript; `enter` starts the chat when
   there is none and `i` messages the agent through `tagent send` (queued while
   the agent is busy).

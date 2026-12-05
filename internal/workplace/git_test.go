@@ -216,6 +216,34 @@ func TestHalfRemovedUnmergedCheckoutIsKept(t *testing.T) {
 	}
 }
 
+// The merge note carries the full range the ticket added, which the web drawer
+// reads back to show the finished ticket's diff.
+func TestGateNoteRange(t *testing.T) {
+	repo := newRepo(t)
+	wt, err := Git{}.Create(repo, "31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(wt, "f.txt"), []byte("work\n"), 0o644)
+	if _, err := Run(wt, "add", "-A"); err != nil {
+		t.Fatal(err)
+	}
+	commitIn(t, wt, "work (#31)")
+	base, _ := Run(repo, "rev-parse", "HEAD")
+	note, err := (Git{}).Gate(repo, "31", "title", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, _ := Run(repo, "rev-parse", "HEAD")
+	if !strings.HasSuffix(note, "("+base+".."+head+")") || !strings.HasPrefix(note, "merged ") || !strings.Contains(note, " into ") {
+		t.Fatalf("note = %q, want merged <short> into <branch> (%s..%s)", note, base, head)
+	}
+	diff, err := Run(repo, "diff", "--no-color", base+".."+head)
+	if err != nil || !strings.Contains(diff, "+work") {
+		t.Fatalf("range diff = %q %v", diff, err)
+	}
+}
+
 // A half-removed checkout whose branch is already merged has nothing to gate, so
 // the ticket can still reach done and Cleanup removes the directory.
 func TestGateAllowsMergedHalfRemovedCheckout(t *testing.T) {

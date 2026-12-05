@@ -177,7 +177,8 @@ gives way to closed while a closed ticket is selected). `h/l` selects a lane;
 status within its flow. Enter opens the detail drawer; Escape closes it. At 100
  columns or more it is a right pane beside the tickets, narrower panes show it
  full width. The drawer has four tabs: **Details** (description, attachments, note, agent runs),
- **Chat** (the ticket's own agent conversation), **Activity** (the comment box on top, comments and the
+ **Chat** (the ticket's own agent conversation; the web drawer does not have this tab),
+ **Activity** (the comment box on top, comments and the
  folded dispatch noise) and **Run** (the ticket's run, same data as the web).
  On Activity, `c` opens the comment box: typing `@` suggests roles from `board.yaml`
  and the board's agents (`tab` completes), `enter` posts. A role that was mentioned
@@ -186,7 +187,7 @@ status within its flow. Enter opens the detail drawer; Escape closes it. At 100
  Details, Chat, Activity, Run. Opening the drawer always starts on Details.
 
 Chat is the pane bound to the ticket (`tagent chat <id>`, the same conversation
-as the web's Chat tab). `enter` starts it when there is none; `i` messages the
+as the web's per-ticket chat). `enter` starts it when there is none; `i` messages the
 agent (queued while it is busy, like `tagent send`); `S` saves the newest reply
 to the ticket as a comment, so what was settled survives the pane. When the
 bound pane runs a harness whose transcript Chat cannot read (anything but claude
@@ -199,6 +200,16 @@ waiting for human input are highlighted. A todo card with dependencies shows
 `p` cycles priority (normal → high → low) and `D` opens the dependency picker
 (j/k select, space toggles, Enter saves). Pane matching uses the exact
 `role#ticket` BoardTarget for the current status; assignment is metadata only.
+
+On the web board, a ticket opens in the drawer's four tabs: **Details**, **Changes**, **Activity** and **Run**.
+Details leads with the facts, then the description split at its `## Requirement`, `## Acceptance criteria` and
+`## Out of scope` headings (a description without them is shown whole, nothing is lost). The criteria render as
+checkboxes; ticking one rewrites only that line of the description (a plain `- item` becomes `- [x] item`), so
+the state survives a reload. Changes shows the code changes per file, collapsible, with added and removed colours:
+for a running ticket its worktree against the merge base with main (committed, uncommitted and untracked files),
+for a finished one the commits the merge note records (`merged <sha> into <branch> (<base>..<head>)`) or, for older
+tickets, the commits whose message names the ticket. A folder, browser, docker or remote workplace has no diff and
+says why instead. `GET /api/tasks/<id>/diff` answers it read-only from git and the ticket.
 
 On the web board, each lane is only as tall as its cards (the pane caps it and the cards scroll). Lanes have a minimum width; when they do not all fit, the lanes scroll sideways and the right edge fades while more lanes are hidden. A card's badges wrap onto a second row whole, so a dot never splits from its status text, and a badge too long for its row ends in an ellipsis.
 

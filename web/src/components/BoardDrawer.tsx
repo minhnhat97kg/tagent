@@ -4,20 +4,19 @@ import { AttachmentRows, AttachmentViewer, type Attachment } from "./Attachments
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 import { DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { act, api, post } from "@/api"
-import { ArrowRight, Check, ChevronDown, Paperclip, Pencil, Play, Plus, Reply, Trash2, TriangleAlert, X } from "lucide-react"
+import { ArrowRight, Check, ChevronDown, Paperclip, Pencil, Play, Plus, Reply, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { RunView } from "./RunPage"
-import { TicketChat } from "./TicketChat"
-import { useTicketChat } from "@/hooks/useTicketChat"
+import { TicketChanges } from "./DiffView"
+import { acItems, sections, toggle } from "@/lib/sections"
 import { enc } from "@/hooks/useRoute"
 import { usePoll } from "@/hooks/usePoll"
 import type { Money, Project, RunEntry, RunView as RunData, Task, TicketUsage, TicketWorkplace, Workflow } from "@/types"
 
-// TABS splits the ticket panel: the facts, the ticket's chat, the conversation
-// on the ticket, and what actually ran. Chat is disabled with a reason when the
-// ticket's pane cannot be read (see useTicketChat).
-const TABS = [{ id: "details", label: "Details" }, { id: "chat", label: "Chat" }, { id: "activity", label: "Activity" }, { id: "run", label: "Run" }] as const
+// TABS splits the ticket panel: the facts, the code changes, the conversation on
+// the ticket, and what actually ran.
+const TABS = [{ id: "details", label: "Details" }, { id: "changes", label: "Changes" }, { id: "activity", label: "Activity" }, { id: "run", label: "Run" }] as const
 type TabID = (typeof TABS)[number]["id"]
 
 // dur formats a Go duration (nanoseconds).
@@ -132,21 +131,6 @@ function WorkplaceRow({ dir, task }: { dir: string; task: Task }) {
 }
 
 export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, workflows, project, initialReply = '', onOpen }: { initialReply?: string; onOpen?: (id: string) => void; project?: Project; task: Task; statuses: string[]; roles: string[]; role: string; reason?: string; dir: string; reload: () => void; workflows: Workflow[] }) {
-  // The ticket's chat pane: the tab needs to know before it is opened whether Chat can be shown at all.
-  const chat = useTicketChat(dir, task.id)
-  const chatOff = !!chat.info && !chat.info.available
-  const tabAllowed = (i: number) => !(TABS[i]!.id === "chat" && chatOff)
-  // Saving a chat message is the human's action: it posts a normal ticket comment, so it
-  // shows in Activity, reaches the agents, and outlives the pane.
-  const saveToTicket = (text: string) => {
-    const body = text.trim()
-    if (!body) return
-    act(post<{ notice?: string }>("/api/tasks", { Dir: dir, Op: "comment", ID: task.id, Text: body }).then(r => {
-      toast.success(`Saved to ${shortId(task.id)}`)
-      if (r?.notice) toast(r.notice)
-      reload()
-    }))
-  }
   const [body, setBody] = useState(initialReply)
   const [picking, setPicking] = useState(false)
   const [depFilter, setDepFilter] = useState("")
@@ -203,6 +187,17 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
     requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(start + r.length + 2, start + r.length + 2) })
   }
   const desc = task.text && task.text.trim() !== title(task) ? task.text : ""
+  // The description's own sections: Requirement, a tickable criteria list, Out of scope; anything else stays under Description.
+  const sec = sections(desc)
+  const ac = acItems(sec.ac, sec.acLine)
+  const acDone = ac.filter(a => a.box && a.checked).length
+  const acTotal = ac.filter(a => a.box).length
+  const [savingAC, setSavingAC] = useState(false)
+  // The box is drawn from the stored text, so a failed save leaves it where it was.
+  const setAC = (line: number) => {
+    setSavingAC(true)
+    act(post("/api/tasks", { Dir: dir, ID: task.id, Op: "edit", Text: toggle(task.text, line) }).then(reload)).finally(() => setSavingAC(false))
+  }
   const [editing, setEditing] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [filter, setFilter] = useState<FilterID>("all")
@@ -210,8 +205,6 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
   const toggleSort = () => { setNewest(v => { try { localStorage.setItem(SORT_KEY, v ? "oldest" : "newest") } catch { /* private mode: the choice just is not remembered */ } return !v }) }
   // A notification that offers to reply opens the conversation, not the facts.
   const [tab, setTab] = useState<TabID>(initialReply ? "activity" : "details")
-  // Chat can turn unavailable under an open panel (its pane's harness changed): leave it rather than show a dead tab.
-  useEffect(() => { if (tab === "chat" && chatOff) setTab("details") }, [tab, chatOff])
   // M opens the composer from anywhere on Activity, as in Jira; typing elsewhere is left alone.
   useEffect(() => {
     if (tab !== "activity") return
@@ -224,12 +217,8 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
     return () => document.removeEventListener("keydown", key)
   }, [tab, composerOpen])
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  // Walking the tabs skips a disabled Chat in the direction of travel, so the key
-  // moves the cursor the way the reader expects.
-  const pickTab = (i: number, dir: 1 | -1 = 1) => {
-    let next = ((i % TABS.length) + TABS.length) % TABS.length
-    for (let n = 0; n < TABS.length && !tabAllowed(next); n++) next = ((next + dir) % TABS.length + TABS.length) % TABS.length
-    if (!tabAllowed(next)) return
+  const pickTab = (i: number) => {
+    const next = ((i % TABS.length) + TABS.length) % TABS.length
     setTab(TABS[next]!.id); tabRefs.current[next]?.focus()
   }
   const op = (body: Record<string, string>) => act(post("/api/tasks", { Dir: dir, ID: task.id, ...body }).then(reload))
@@ -277,14 +266,12 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
     </form>}
     <div className="drawer-tabs" role="tablist" aria-label="Ticket panel">
       {TABS.map((t, i) => <button key={t.id} ref={el => { tabRefs.current[i] = el }} type="button" role="tab" id={`task-tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`task-panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1}
-        disabled={!tabAllowed(i)} title={t.id === "chat" && chatOff ? chat.info?.reason : undefined}
         onClick={() => setTab(t.id)}
         onKeyDown={e => {
-          if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); pickTab(i + (e.key === "ArrowRight" ? 1 : -1), e.key === "ArrowRight" ? 1 : -1) }
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); pickTab(i + (e.key === "ArrowRight" ? 1 : -1)) }
           if (e.key === "Home" || e.key === "End") { e.preventDefault(); pickTab(e.key === "Home" ? 0 : TABS.length - 1) }
         }}>{t.label}</button>)}
     </div>
-    {chatOff && <p role="status" className="-mt-1 flex items-start gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/5 px-2 py-1.5 text-[11.5px] text-amber-700 dark:text-amber-400"><TriangleAlert className="mt-px size-3.5 shrink-0" /><span>Chat unavailable · {chat.info?.reason || "this ticket's chat cannot be read"}</span></p>}
     {tab === "details" && <div role="tabpanel" id="task-panel-details" aria-labelledby="task-tab-details" className="drawer-panel">
       <div className="meta-row">
         <span className="meta-item"><select aria-label="Task status" value={task.status} onChange={e => act(post("/api/tasks", { Dir: dir, Op: "set", ID: task.id, Status: e.target.value }).then(reload))}>{statuses.map(s => <option key={s}>{s}</option>)}</select><i className="status-dot" style={{ background: statusColor(task.status) }} /></span>
@@ -341,7 +328,20 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
           </>
         })()}
       </section>}
-      {desc && <section><h3>Description</h3><Md text={desc} /></section>}
+      {!!sec.rest && <section><h3>Description</h3><Md text={sec.rest} /></section>}
+      {!!sec.requirement && <section><h3>Requirement</h3><Md text={sec.requirement} /></section>}
+      {!!ac.length && <section>
+        <h3>Acceptance criteria{!!acTotal && <span className="board-muted">{acDone}/{acTotal}</span>}</h3>
+        <ul className="ac-list">{ac.map(a => <li key={a.line}>
+          {a.box
+            ? <label className="ac-item" title={a.text}>
+                <input type="checkbox" checked={a.checked} disabled={savingAC} aria-label={a.text} onChange={() => setAC(a.line)} />
+                <span>{a.text}</span>
+              </label>
+            : <p className="ac-text">{a.text}</p>}
+        </li>)}</ul>
+      </section>}
+      {!!sec.outOfScope && <section><h3>Out of scope</h3><Md text={sec.outOfScope} /></section>}
       <section>
         <div className="dep-head"><h3>Dependencies{!!needs.length && <span className="board-muted">{needs.length}</span>}</h3>
           <Button type="button" variant="outline" size="xs" aria-expanded={picking} onClick={() => { setPicking(v => !v); setDepFilter("") }}><Plus />Add</Button></div>
@@ -364,8 +364,8 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
       {!!attachments.length && <section><h3>Attachments <span className="board-muted">{attachments.length}</span></h3><AttachmentRows items={attachments} open={setSelected} /></section>}
       {!desc && !attachments.length && <p className="board-muted">No description or attachments yet.</p>}
     </div>}
-    {tab === "chat" && <div role="tabpanel" id="task-panel-chat" aria-labelledby="task-tab-chat" className="drawer-panel drawer-chat">
-      <TicketChat info={chat.info} error={chat.error} starting={chat.starting} onStart={() => void chat.start()} onReload={() => void chat.reload()} onSave={saveToTicket} project={project} />
+    {tab === "changes" && <div role="tabpanel" id="task-panel-changes" aria-labelledby="task-tab-changes" className="drawer-panel">
+      <TicketChanges dir={dir} task={task} />
     </div>}
     {tab === "activity" && <div role="tabpanel" id="task-panel-activity" aria-labelledby="task-tab-activity" className="drawer-panel">
       {composerOpen

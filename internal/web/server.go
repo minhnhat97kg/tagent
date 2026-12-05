@@ -73,6 +73,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/tasks", s.taskOp)
 	mux.HandleFunc("GET /api/tasks/{id}/attachments", s.attachments)
 	mux.HandleFunc("GET /api/tasks/{id}/run", s.run)
+	mux.HandleFunc("GET /api/tasks/{id}/diff", s.ticketDiff)
 	mux.HandleFunc("GET /api/tasks/{id}/usage", s.ticketUsage)
 	mux.HandleFunc("GET /api/tasks/{id}/workplace", s.workplace)
 	mux.HandleFunc("GET /api/tickets/{id}/chat", s.ticketChat)

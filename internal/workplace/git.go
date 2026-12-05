@@ -77,7 +77,7 @@ func (Git) Output(root, id string) string {
 // failing one refuses the merge. Nothing is forced
 // or reset; any refusal is returned and leaves both checkouts as they were. A
 // missing checkout has nothing to merge. note is the merge summary ("merged <sha>
-// into <branch>"), or "" when there was nothing to merge.
+// into <branch> (<base>..<head>)"), or "" when there was nothing to merge.
 func (g Git) Gate(root, id, title string, checks func() ([]string, error)) (note string, err error) {
 	wt := g.Output(root, id)
 	if _, statErr := os.Stat(wt); statErr != nil {
@@ -139,7 +139,13 @@ func (g Git) Gate(root, id, title string, checks func() ([]string, error)) (note
 	}
 	short, _ := Run(root, "rev-parse", "--short", "HEAD")
 	cur, _ := Run(root, "rev-parse", "--abbrev-ref", "HEAD")
-	return "merged " + short + " into " + cur, nil
+	/* merged is the full hashes of the range the ticket added, which the drawer
+	   reads back to show its diff; head is the main checkout before the merge. */
+	merged, err := Run(root, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return "merged " + short + " into " + cur + " (" + head + ".." + merged + ")", nil
 }
 
 // rebaseOnto rebases wt onto head. A rebase that stops only on conflicts under

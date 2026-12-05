@@ -165,9 +165,6 @@
 /* Each tab body is its own column so the comment form still sticks to the bottom. */
 .drawer-panel { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .drawer-panel > * { flex-shrink: 0; }
-/* Chat takes the rest of the drawer: the transcript scrolls, the composer stays at the bottom. */
-.board-drawer .drawer-panel.drawer-chat { flex: 1 1 auto; gap: 0; }
-.board-drawer .drawer-panel.drawer-chat > * { flex-shrink: 1; }
 /* Ticket drawer (has tabs): the drawer itself does not scroll; the active tab body does, so the header and tab strip stay put. */
 .board-drawer:has(.drawer-tabs) { overflow: hidden; }
 .board-drawer:has(.drawer-tabs) > .drawer-panel { flex: 1 1 0; min-height: 0; overflow-y: auto; }
@@ -191,3 +188,33 @@
 .usage-legend i, .usage-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
 .usage-dot { margin-right: 5px; }
 .usage-legend b { color: var(--foreground); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Acceptance criteria: a plain todo list read straight from the description. */
+.ac-list { display: flex; flex-direction: column; gap: 2px; }
+.ac-item { display: flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 4px 2px; font-size: 12.5px; line-height: 1.5; cursor: pointer; }
+.ac-item input { width: 15px; height: 15px; margin-top: 1px; flex-shrink: 0; accent-color: var(--brand); }
+.ac-item input:disabled { cursor: progress; }
+.ac-text { padding: 4px 2px 4px 23px; font-size: 12.5px; line-height: 1.5; }
+
+/* Changes tab: one collapsible block per file; each body scrolls its own long lines. */
+.diff-list { display: flex; flex-direction: column; gap: 8px; }
+.diff-file { border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden; }
+.diff-file summary { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px; list-style: none; cursor: pointer; font-size: 12px; }
+.diff-file summary::-webkit-details-marker { display: none; }
+.diff-file summary svg { color: var(--muted-foreground); transition: transform 150ms; }
+.diff-file:not([open]) summary svg { transform: rotate(-90deg); }
+.diff-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11.5px ui-monospace, "SF Mono", Menlo, monospace; }
+.diff-plus, .diff-minus { font-variant-numeric: tabular-nums; font-size: 11px; }
+.diff-plus { color: #15803d; }
+.diff-minus { color: #b91c1c; }
+.diff-body { margin: 0; padding: 4px 0; border-top: 1px solid var(--line); overflow-x: auto; overscroll-behavior-x: contain; font: 11px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.diff-body > span { display: block; padding: 0 8px; min-width: max-content; white-space: pre; }
+.diff-body .is-add { background: rgba(21, 128, 61, .10); color: #15803d; }
+.diff-body .is-del { background: rgba(185, 28, 28, .10); color: #b91c1c; }
+.diff-body .is-hunk { background: var(--muted); color: var(--muted-foreground); }
+.diff-body .is-meta { color: var(--muted-foreground); }
+.diff-note { padding: 6px 8px; border-radius: 6px; background: var(--muted); font-size: 11.5px; color: var(--muted-foreground); }
+.dark .diff-plus, .dark .diff-body .is-add { color: #4ade80; }
+.dark .diff-minus, .dark .diff-body .is-del { color: #fca5a5; }
+.dark .diff-body .is-add { background: rgba(74, 222, 128, .12); }
+.dark .diff-body .is-del { background: rgba(252, 165, 165, .12); }
