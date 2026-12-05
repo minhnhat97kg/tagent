@@ -37,7 +37,7 @@ test("the list below 600px, the board from 600, and back", () => {
   expect(board()).toBe(false)
   at(600)
   expect(board()).toBe(true)
-  expect(screen.queryByRole("heading", { name: "Tasks" })).toBeNull()
+  expect(screen.getByRole("heading", { name: "Tasks" })).toBeTruthy() // the same header in both
   at(599)
   expect(board()).toBe(false)
 })
