@@ -8,14 +8,10 @@
   html, body { height: 100%; margin: 0; overflow: hidden }
   body { background: radial-gradient(ellipse at 50% 30%, #23242c, var(--bg)); color: var(--fg); font: 13px/1.45 ui-sans-serif, system-ui, sans-serif }
   #gl, #l2d { position: fixed; inset: 0; width: 100%; height: 100% }
-  #bubble { position: fixed; z-index: 2; left: 50%; top: var(--chin, 60vh); transform: translate(-50%, 0); width: max-content; max-width: min(420px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 16px; background: rgba(24,25,32,.9); box-shadow: 0 6px 24px #0008; opacity: 0; transition: opacity .35s; pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere }
+  #bubble { position: fixed; z-index: 2; left: 50%; bottom: 58px; transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 24px)); box-sizing: border-box; padding: 6px 12px; border-radius: 12px; background: rgba(24,25,32,.8); opacity: 0; transition: opacity .35s; pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere }
   #bubble.show { opacity: 1 }
-  #btext { display: block; max-height: min(30vh, calc(100vh - var(--chin, 60vh) - 160px)); overflow: auto }
-  #bubble::before { content: ""; position: absolute; top: -8px; left: 50%; margin-left: -8px; border: 8px solid transparent; border-top: 0; border-bottom-color: rgba(24,25,32,.9) }
-  #bubble.side { left: calc(50% + var(--head, 16vh) + 18px); top: max(70px, calc(var(--chin, 60vh) - 18vh)); transform: none; max-width: min(420px, calc(50vw - var(--head, 16vh) - 30px)) }
-  #bubble.side #btext { max-height: min(56vh, calc(100vh - 40px)) }
-  #bubble.side::before { top: 24px; left: -8px; margin-left: 0; border: 8px solid transparent; border-left: 0; border-right-color: rgba(24,25,32,.9) }
-  #imgs { position: fixed; left: 12px; right: 12px; bottom: 62px; display: flex; gap: 8px; overflow-x: auto; z-index: 2 }
+  #btext { display: block; max-height: 4.4em; overflow: auto }
+  #imgs { position: fixed; left: 12px; right: 12px; bottom: 140px; display: flex; gap: 8px; overflow-x: auto; z-index: 2 }
   #imgs:empty { display: none }
   #imgs button { flex: 0 0 auto; width: 84px; height: 84px; padding: 0; border-radius: 12px; overflow: hidden; display: grid; place-items: center; color: var(--dim); font-size: 11px; background: rgba(0,0,0,.55) }
   #imgs img { width: 100%; height: 100%; object-fit: cover; display: block }
@@ -128,18 +124,9 @@ function clean(s) {
 // pure:end
 
 // ---- bubble and images ----
-let chinY = innerHeight * 0.6, headHalf = innerHeight * 0.16, fadeT = 0
-const placeBubble = () => {
-  const style = document.documentElement.style
-  style.setProperty("--chin", chinY + "px")
-  style.setProperty("--head", headHalf + "px")
-  $("bubble").classList.toggle("side", innerWidth / 2 - headHalf >= 220)
-}
-const bubbleSpot = (chin, head) => { chinY = chin; headHalf = head; placeBubble() }
+let fadeT = 0
 const bubble = text => { clearTimeout(fadeT); $("btext").textContent = text; $("bubble").classList.add("show") }
 const fadeBubble = (ms = 4000) => { clearTimeout(fadeT); fadeT = setTimeout(() => $("bubble").classList.remove("show"), ms) }
-addEventListener("resize", placeBubble)
-placeBubble()
 const zoomImg = $("zoom").querySelector("img")
 const openZoom = (alt, src) => { zoomImg.alt = alt || "ảnh"; zoomImg.src = src; $("zoom").hidden = false }
 $("zoom").onclick = () => { $("zoom").hidden = true; zoomImg.removeAttribute("src") }
@@ -186,7 +173,6 @@ function loadVRM(url) {
     const h = m.humanoid
     const head = h.getNormalizedBoneNode("head")?.getWorldPosition(new THREE.Vector3())
     if (head) { cam.position.y = head.y; cam.lookAt(0, head.y - 0.02, 0) }
-    if (!l2dOn) bubbleSpot(innerHeight * 0.6, innerHeight * 0.16) // this camera centres the head; a background VRM must not move Live2D's bubble
     st(agentPane ? `agent ${agentPane}` : "avatar sẵn sàng")
   }, undefined, e => st("không tải được VRM: " + (e.message || e)))
 }
@@ -292,7 +278,6 @@ function viseme() {
   return p < 0.85 ? s.shapes[Math.floor(p / 0.85 * s.shapes.length)] : null // closed between syllables
 }
 let muted = false, q = Promise.resolve(), audio = null, rate = 1, amp = null, l2d = null, l2dOn = false // amp: analyser of the server clip, for lip sync
-addEventListener("resize", () => { if (!l2dOn) bubbleSpot(innerHeight * 0.6, innerHeight * 0.16) }) // the VRM camera centres the head
 // Voices are synthesized on the server (an iPad cannot run Kokoro, and mutes the browser voice): see examples/panes/tts.
 // VIET only picks the language of the browser voice, the fallback.
 const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
@@ -372,7 +357,6 @@ const L2D_LIBS = ["https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore
   "https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"]
 const L2D_DIR = "/ext/live2d/Amika/"
 const CUE_GROUP = { laugh: "Laugh", sigh: "Sigh", breath: "Breath" } // motion group played when the tag starts
-const L2D_CHIN = 0.34, L2D_HEAD = 0.26 // chin and head half-width, as fractions of the fitted model
 const showL2D = on => { l2dOn = on; $("gl").hidden = on; $("l2d").hidden = !on; renderer.setAnimationLoop(on ? null : frame) } // the VRM loop stops while Live2D shows
 // async=false: the libraries download in parallel but run in the listed order (cubismcore, pixi, then the plugin)
 const loadScripts = srcs => Promise.all(srcs.map(src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.async = false; s.onload = ok; s.onerror = () => no(new Error("không tải được " + src)); document.head.append(s) })))
@@ -382,7 +366,7 @@ const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, no) => set
 const getOK = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`); return r }
 async function loadLive2D() { // any failure is named on the status line; the VRM stays
   try { await withTimeout(loadLive2DModel(), 90000, "tải model"); l2dSay("sẵn sàng") }
-  catch (e) { showL2D(false); bubbleSpot(innerHeight * 0.6, innerHeight * 0.16); l2dSay("lỗi: " + (e?.message || e)); console.warn(e) }
+  catch (e) { showL2D(false); l2dSay("lỗi: " + (e?.message || e)); console.warn(e) }
 }
 async function loadLive2DModel() {
   l2dSay("đang tải model…")
@@ -420,7 +404,7 @@ async function loadLive2DModel() {
   if (L.model) { L.app.stage.removeChild(L.model); L.model.destroy() }
   L.model = model; L.key = null
   L.app.stage.addChild(model)
-  L.fit = () => { model.scale.set(1); model.anchor.set(0.5, 0); model.scale.set(Math.min(innerHeight * 2.1 / model.height, innerWidth * 1.4 / model.width)); model.position.set(innerWidth / 2, 0); bubbleSpot(innerHeight * L2D_CHIN, model.width * model.scale.x * L2D_HEAD) } // upper body only
+  L.fit = () => { model.scale.set(1); model.anchor.set(0.5, 0); model.scale.set(Math.min(innerHeight * 2.1 / model.height, innerWidth * 1.4 / model.width)); model.position.set(innerWidth / 2, 0) } // upper body only
   L.fit()
   L.app.ticker.maxFPS = 30
   // gaze follows the finger or mouse and returns to the middle 1.5 s after it stops; taps on the controls do not move it

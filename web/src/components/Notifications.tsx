@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bell, X } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { act, post } from '@/api'
 import { Button } from '@/components/ui/button'
