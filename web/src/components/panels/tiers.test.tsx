@@ -42,7 +42,7 @@ const overview = { dir: "", project: "", attention: { needed: false, text: "" },
 test("usage: under 200px the quota meters stay and the token spend goes", () => {
   height(199)
   const { unmount } = render(<OverviewPanel overview={overview} />)
-  expect(screen.getByText("5h")).toBeTruthy()
+  expect(screen.getByTitle(/^5h:/)).toBeTruthy()
   expect(screen.queryByText("Tokens today")).toBeNull()
   unmount()
   height(200)
