@@ -143,3 +143,25 @@ func TestMediaNeedsAuth(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestMediaServesVRM(t *testing.T) {
+	_, h := mediaServer(t)
+	dir := mediaDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	glb := append([]byte("glTF\x02\x00\x00\x00"), make([]byte, 1000)...)
+	os.WriteFile(filepath.Join(dir, "m.vrm"), glb, 0o644)
+	os.WriteFile(filepath.Join(dir, "bad.vrm"), []byte("not a model"), 0o644)
+	w := mediaReq(h, "m.vrm", true)
+	var got struct{ URL string }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.URL != "data:model/gltf-binary;base64,"+base64.StdEncoding.EncodeToString(glb) {
+		t.Fatalf("vrm: %d %.80s", w.Code, w.Body.String())
+	}
+	if w := mediaReq(h, "bad.vrm", true); w.Code != 415 {
+		t.Fatalf("bad vrm: %d", w.Code)
+	}
+	if w := mediaReq(h, "..%2Fm.vrm", true); w.Code != 404 {
+		t.Fatalf("escape: %d", w.Code)
+	}
+}

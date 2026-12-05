@@ -21,7 +21,32 @@ func mediaDir() string {
 	return d
 }
 
-// media is GET /api/media?path=: an image under <config dir>/media, as a JSON data URL. The pane bridge is
+const maxVRM = 128 << 20
+
+// serveVRM writes a .vrm (a glTF binary) as {"url":"data:model/gltf-binary;base64,..."}, encoding while it streams so
+// the file is never held twice in memory.
+func serveVRM(w http.ResponseWriter, f *os.File, size int64, head []byte) {
+	if size > maxVRM {
+		http.Error(w, "vrm exceeds 128 MiB", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if len(head) < 4 || string(head[:4]) != "glTF" {
+		http.Error(w, "not a glTF binary (.vrm)", http.StatusUnsupportedMediaType)
+		return
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	io.WriteString(w, `{"url":"data:model/gltf-binary;base64,`)
+	enc := base64.NewEncoder(base64.StdEncoding, w)
+	io.Copy(enc, io.LimitReader(f, maxVRM))
+	enc.Close()
+	io.WriteString(w, `"}`)
+}
+
+// media is GET /api/media?path=: an image (or a .vrm model) under <config dir>/media, as a JSON data URL. The pane bridge is
 // JSON-only and a sandboxed <img> carries no cookie, so the bytes travel in the reply.
 func (s *server) media(w http.ResponseWriter, r *http.Request) {
 	dir := mediaDir()
@@ -63,6 +88,10 @@ func (s *server) media(w http.ResponseWriter, r *http.Request) {
 	}
 	head := make([]byte, 512)
 	n, _ := io.ReadFull(f, head)
+	if strings.EqualFold(filepath.Ext(rel), ".vrm") {
+		serveVRM(w, f, st.Size(), head[:n])
+		return
+	}
 	kind := http.DetectContentType(head[:n])
 	if !imageTypes[kind] {
 		http.Error(w, "not a png, jpeg, gif or webp image", http.StatusUnsupportedMediaType)

@@ -176,6 +176,14 @@ let vrm = null, mouth = {}, speaking = false, nextBlink = 2, blink = 0
 const resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix() }
 addEventListener("resize", () => { resize(); frameAvatar() }); resize()
 
+// A local media path (not http/blob/data) is read through the bridge, which hands back a data URL; it becomes a blob.
+async function localVRM(src) {
+  const r = await api("/api/media?path=" + encodeURIComponent(src))
+  const bin = atob(r.url.slice(r.url.indexOf(",") + 1))
+  const u8 = new Uint8Array(bin.length)
+  for (let i = 0; i < u8.length; i++) u8[i] = bin.charCodeAt(i)
+  return URL.createObjectURL(new Blob([u8], { type: "model/gltf-binary" }))
+}
 function loadVRM(url) {
   const l = new GLTFLoader(); l.register(p => new VRMLoaderPlugin(p))
   l.load(url, g => {
@@ -557,7 +565,11 @@ window.parent.postMessage({ tagent: "mic-hello" }, "*")
 $("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f)) }
 
 const saved = await api("/api/ext/assistant/data").catch(() => ({})) || {}
-loadVRM(saved.vrm || DEFAULT_VRM)
+{
+  const v = saved.vrm
+  if (v && !/^(https?|blob|data):/.test(v)) localVRM(v).then(loadVRM, e => { st("VRM cục bộ lỗi: " + (e.message || e)); loadVRM(DEFAULT_VRM) })
+  else loadVRM(v || DEFAULT_VRM)
+}
 // Amika (Live2D) is not the default now: the VRM is the avatar. loadLive2D() and its code stay; call it to bring her back.
 try { await ensureAgent(saved); setInterval(poll, 1500); poll() } catch (e) { st("không tạo được agent: " + e.message) }
 </script>
