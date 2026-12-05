@@ -14,6 +14,11 @@ test("project and task groups fold, say what they hide, and stay folded", () => 
   const list = [agent("%1", "worker-7", "one", "waiting"), agent("%2", "other", "two")]
   const panel = () => render(<AgentsPanel ordered={list} byTask onToggleTask={() => {}} onSelect={() => {}} />)
   panel()
+  // Projects start folded, with one avatar per agent.
+  expect(screen.queryByText("worker-7")).toBeNull()
+  expect(screen.getByRole("img", { name: "other: idle" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: /^two/ }))
+  fireEvent.click(screen.getByRole("button", { name: /^one/ }))
   fireEvent.click(screen.getByRole("button", { name: "Task #7" }))
   expect(screen.queryByText("worker-7")).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: /^one/ }))
@@ -22,6 +27,7 @@ test("project and task groups fold, say what they hide, and stay folded", () => 
   expect(screen.getByText("other")).toBeTruthy()
   cleanup()
   panel()
+  expect(screen.getByText("other")).toBeTruthy() // an opened project stays open
   fireEvent.click(screen.getByRole("button", { name: /^one/ }))
   expect(screen.getByRole("button", { name: /^Task #7/, expanded: false })).toBeTruthy()
 })

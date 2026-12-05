@@ -11,7 +11,8 @@ import { useState, Fragment, type ReactNode } from "react"
 import type { Agent } from "@/types"
 
 const projOf = (a: Agent) => a.project || baseName(a.path)
-const SHUT = "tagent.shutGroups"
+// The groups clicked away from their default: a project starts folded, a task inside it starts open.
+const SHUT = "tagent.toggledGroups"
 const loadShut = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(SHUT) ?? "[]"); return Array.isArray(v) ? v : [] } catch { return [] } }
 
 // Group is a group's header: it folds the group away, and then still says how many agents it holds and how many wait.
@@ -22,7 +23,13 @@ function Group({ icon: Icon, open, agents, onToggle, className, children }: { ic
     <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-2 px-2.5 py-1 text-left hover:bg-accent pointer-coarse:py-2">
       <Icon aria-hidden className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">{children}</span>
-      {!open && <span className="shrink-0 font-normal">{agents.length}{waiting > 0 && <span className="text-amber-600 dark:text-amber-400"> · {waiting} waiting</span>}</span>}
+      {!open && <span className="flex shrink-0 items-center -space-x-1 font-normal">
+        {agents.slice(0, 5).map(a => <span key={a.pane} role="img" aria-label={`${agentLabel(a)}: ${a.status}`} title={`${agentLabel(a)}: ${a.status}`}
+          className={cn("flex size-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold uppercase text-foreground ring-2",
+            a.status === "waiting" ? "ring-amber-500" : isActive(a.status) ? "ring-brand" : "ring-card")}>{agentLabel(a).slice(0, 1)}{/\d$/.exec(agentLabel(a))?.[0]}</span>)}
+        {agents.length > 5 && <span className="pl-2 text-[11px]">+{agents.length - 5}</span>}
+      </span>}
+      {!open && waiting > 0 && <span className="shrink-0 font-normal text-amber-600 dark:text-amber-400">{waiting} waiting</span>}
       <Chevron aria-hidden className="ml-auto size-3.5 shrink-0" />
     </button>
   </h3>
@@ -38,7 +45,6 @@ export function AgentsPanel({ ordered, byTask, onToggleTask, onSelect, selPane, 
     setShut(next)
     try { localStorage.setItem(SHUT, JSON.stringify(next)) } catch { /* not remembered in private mode */ }
   }
-  const multi = new Set(ordered.map(projOf)).size > 1
   const [ref, { h }] = useSize()
   const desktop = useMedia("(min-width: 768px)")
   const short = desktop && h > 0 && h < 120
@@ -62,11 +68,11 @@ export function AgentsPanel({ ordered, byTask, onToggleTask, onSelect, selPane, 
         const project = projOf(a), task = byTask ? taskOf(a) : ""
         const newProject = i === 0 || projOf(ordered[i - 1]!) !== project
         const projectKey = project, taskKey = `${project}#${task}`
-        const projectShut = multi && shut.includes(projectKey)
+        const projectShut = !shut.includes(projectKey)
         const taskShut = !!task && shut.includes(taskKey)
         return (
           <Fragment key={a.pane}>
-            {multi && newProject && (
+            {newProject && (
               <Group icon={Folder} className="pt-1 text-[11px]" open={!projectShut} onToggle={() => toggle(projectKey)} agents={ordered.filter(x => projOf(x) === project)}>{project}</Group>
             )}
             {!projectShut && task && (newProject || taskOf(ordered[i - 1]!) !== task) && (

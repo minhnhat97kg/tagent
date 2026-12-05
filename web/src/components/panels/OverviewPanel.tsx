@@ -33,26 +33,30 @@ function Bars({ days }: { days: { date: string; tokens: number }[] }) {
   </div>
 }
 
+const ARC = ["stroke-foreground/70", "stroke-brand", "stroke-foreground/35"]
+const DOT = ["bg-foreground/70", "bg-brand", "bg-foreground/35"]
+
 // Rings is a small donut: one arc per window, the first outermost. The numbers sit beside it as text.
 function Rings({ values }: { values: { label: string; value: number | null }[] }) {
   return <svg viewBox="0 0 32 32" className="size-8 shrink-0 -rotate-90" role="img" aria-label={values.map(v => `${v.label}: ${pct(v.value)}`.trim()).join(", ")}>
-    {values.map(({ label, value }, i) => {
-      const r = 14 - i * 5.5
-      return <g key={label} fill="none" strokeWidth={4}>
+    {values.map(({ value }, i) => {
+      const r = values.length > 2 ? 14.5 - i * 4 : 14 - i * 5.5
+      if (r <= 0) return null // ponytail: a 5th window gets no ring, its number still shows
+      return <g key={i} fill="none" strokeWidth={values.length > 2 ? 3 : 4}>
           <circle cx={16} cy={16} r={r} className="stroke-accent" />
-        {!!value && <circle cx={16} cy={16} r={r} pathLength={100} strokeDasharray={`${Math.min(100, value)} 100`} className={i ? "stroke-brand" : "stroke-foreground/70"} />}
+        {!!value && <circle cx={16} cy={16} r={r} pathLength={100} strokeDasharray={`${Math.min(100, value)} 100`} className={ARC[i % 3]} />}
       </g>
     })}
   </svg>
 }
 
 function Donut({ name, note, empty = "–", values }: { name: string; note?: string; empty?: string; values: { label: string; value: number | null }[] }) {
-  return <div className="flex min-w-0 items-center gap-2">
+  return <div className={`flex min-w-0 items-center gap-2 ${values.length > 2 ? "col-span-full" : ""}`}>
     <Rings values={values} />
     <div className="min-w-0 leading-tight">
       <div className="truncate text-[12px] font-medium">{name}{note && <span className="text-[10.5px] font-normal text-muted-foreground"> · {note}</span>}</div>
-      <div className="flex gap-1 whitespace-nowrap text-[10.5px] tabular-nums text-muted-foreground">{values.map((v, i) => <span key={v.label} title={`${v.label}: ${v.value === null ? "unknown" : `${pct(v.value)} used`}`}>
-        {values.length > 1 && <i className={`mr-0.5 inline-block size-1.5 rounded-full ${i ? "bg-brand" : "bg-foreground/70"}`} />}{v.label && `${v.label} `}{v.value === null ? <span>{empty}</span> : pct(v.value)}</span>)}</div>
+      <div className="flex flex-wrap gap-x-1 whitespace-nowrap text-[10.5px] tabular-nums text-muted-foreground">{values.map((v, i) => <span key={i} title={`${v.label}: ${v.value === null ? "unknown" : `${pct(v.value)} used`}`}>
+        {values.length > 1 && <i className={`mr-0.5 inline-block size-1.5 rounded-full ${DOT[i % 3]}`} />}{v.label && `${v.label} `}{v.value === null ? <span>{empty}</span> : pct(v.value)}</span>)}</div>
     </div>
   </div>
 }
@@ -105,9 +109,13 @@ export function OverviewPanel({ overview, className, days = 7, onDays }: { overv
       <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 empty:hidden">
         {providers.filter(p => shows(p.id)).map(p => <Donut key={p.id} name={p.name} note={p.stale ? "stale" : undefined}
           values={[{ label: "5h", value: p.usedPercent }, { label: "7d", value: p.weeklyPercent }]} />)}
-        {groups.flatMap(g => g.rows.filter(r => shows(r.id)).map(r => <div key={r.id} role="group" aria-label={`${g.harness} usage`} title={r.error ? "The usage command failed or did not print a percentage" : undefined} className="min-w-0">
-          <Donut name={g.harness} empty={r.error ? "error" : undefined} values={[{ label: r.label, value: r.error ? null : r.usedPercent }]} />
-        </div>))}
+        {groups.map(g => {
+          const rows = g.rows.filter(r => shows(r.id))
+          return rows.length > 0 && <div key={g.harness} role="group" aria-label={`${g.harness} usage`} className={rows.length > 2 ? "col-span-full min-w-0" : "min-w-0"}
+            title={rows.some(r => r.error) ? "A usage command failed or did not print a percentage" : undefined}>
+            <Donut name={g.harness} empty={rows.some(r => r.error) ? "error" : undefined} values={rows.map(r => ({ label: r.label, value: r.error ? null : r.usedPercent }))} />
+          </div>
+        })}
       </div>
       <div className="flex items-end gap-2 border-t pt-2">
         {!short && <>
