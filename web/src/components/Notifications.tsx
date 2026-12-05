@@ -39,7 +39,7 @@ function Reply({ n, dir, done }: { n: Notice; dir: string; done: () => void }) {
  </form>
 }
 
-export function Notifications({ items, dir, onOpen }: { items: Notice[]; dir: string; onOpen: (n: Notice) => void }) {
+export function Notifications({ items, dir, onOpen, wide }: { wide?: boolean; items: Notice[]; dir: string; onOpen: (n: Notice) => void }) {
  const [open,setOpen] = useState(false)
  const [kill,setKill] = useState<Agent>()
  const [busy,setBusy] = useState<string>()
@@ -56,7 +56,7 @@ export function Notifications({ items, dir, onOpen }: { items: Notice[]; dir: st
  const groups = [...new Set(items.map(groupOf))]
  return <>
   <Popover.Root open={open} onOpenChange={onOpenChange}>
-   <Popover.Trigger asChild><Button variant="ghost" size="icon-xs" className="relative shrink-0 max-sm:size-9" aria-label="Needs you" title="Needs you" aria-haspopup="dialog"><Bell />{items.length > 0 && <span className={`absolute -right-1 -top-1 min-w-3.5 rounded-full px-0.5 text-[9px] leading-3.5 text-white ${items.some(n => n.kind !== 'waiting') ? 'bg-destructive' : 'bg-brand'}`} aria-label={`${items.length} notifications`}>{items.length}</span>}</Button></Popover.Trigger>
+   <Popover.Trigger asChild><Button variant="ghost" size="icon-xs" className={`relative shrink-0 max-sm:size-9 ${wide ? "md:w-full md:justify-start md:px-1" : ""}`} aria-label="Needs you" title="Needs you" aria-haspopup="dialog"><Bell />{wide && <span className="max-md:hidden">Needs you</span>}{items.length > 0 && <span className={`absolute -top-1 ${wide ? 'right-1 top-1' : '-right-1'} min-w-3.5 rounded-full px-0.5 text-[9px] leading-3.5 text-white ${items.some(n => n.kind !== 'waiting') ? 'bg-destructive' : 'bg-brand'}`} aria-label={`${items.length} notifications`}>{items.length}</span>}</Button></Popover.Trigger>
    <Popover.Portal><Popover.Content align="end" sideOffset={8} className="notification-popover z-50 w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-lg" aria-label="Notifications">
     <header className="sticky top-0 z-10 flex items-center justify-between border-b bg-popover px-4 py-3"><h2 className="text-sm font-semibold">Needs you{items.length > 0 && <span className="ml-2 rounded-full bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand-ink">{items.length}</span>}</h2><Popover.Close asChild><Button size="icon-xs" variant="ghost" aria-label="Close notifications"><X /></Button></Popover.Close></header>
     {!items.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Nothing needs you.</p>}

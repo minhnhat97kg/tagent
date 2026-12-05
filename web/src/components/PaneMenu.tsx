@@ -11,7 +11,7 @@ import { extId, extName, PANES, paneTitle, type PaneId } from "@/lib/paneLayout"
 
 // PaneMenu is the header's "Add pane" button: the panes that are not in the layout (built-in and custom), a new
 // custom pane, and deleting a custom pane.
-export function PaneMenu({ shown, exts, onAdd, onChanged }: { shown: PaneId[]; exts: ExtInfo[]; onAdd: (id: PaneId) => void; onChanged: () => Promise<unknown> }) {
+export function PaneMenu({ shown, exts, onAdd, onChanged , wide}: { wide?: boolean; shown: PaneId[]; exts: ExtInfo[]; onAdd: (id: PaneId) => void; onChanged: () => Promise<unknown> }) {
   const [form, setForm] = useState(false)
   const missing = [...PANES, ...exts.map(e => extId(e.name))].filter(id => !shown.includes(id))
   const remove = (name: string) => {
@@ -19,7 +19,7 @@ export function PaneMenu({ shown, exts, onAdd, onChanged }: { shown: PaneId[]; e
   }
   return <>
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className="max-md:hidden pointer-coarse:size-9" aria-label="Add pane" title="Add pane"><LayoutPanelLeft /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className={`max-md:hidden pointer-coarse:size-9 ${wide ? "md:w-full md:justify-start md:px-1" : ""}`} aria-label="Add pane" title="Add pane"><LayoutPanelLeft />{wide && "Add pane"}</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>Add pane</DropdownMenuLabel>
         {missing.length === 0 && <DropdownMenuItem disabled>All panes are shown</DropdownMenuItem>}

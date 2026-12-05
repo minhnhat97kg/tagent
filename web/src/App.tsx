@@ -1,9 +1,10 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { bindVisualViewport } from '@/lib/touchViewport'
-import { ArrowLeft, Maximize2, Menu, Minimize2, Monitor, Moon, Plus, Settings, SquareTerminal, Sun } from "lucide-react"
+import { ArrowLeft, Blocks, Brain, PanelLeftClose, PanelLeftOpen, Maximize2, Menu, Minimize2, Monitor, Moon, Plus, Settings, SquareTerminal, Sun } from "lucide-react"
 import { nextTheme, useWebTheme } from "@/lib/theme"
 import { DeviceSettings, GeneralSettings, LibrarySettings, SettingsTabs, WorkspaceSettings } from "@/components/SettingsPage"
 import { api } from "@/api"
+import { cn } from "@/lib/utils"
 import { AgentView } from "@/components/AgentView"
 import { Notifications } from '@/components/Notifications'
 import { agentLabel } from '@/lib/status'
@@ -103,6 +104,11 @@ export default function App() {
   const agents = useMemo(() => [...(state?.agents ?? [])].sort((a, b) => Number(!!a.hidden) - Number(!!b.hidden)), [state])
   // Agents grouped by project, in the order the list shows them and j/k walk them.
   const [byTask, setByTask] = useState(() => { try { return localStorage.getItem("tagent.byTask") === "1" } catch { return false } })
+  // The desktop left rail: icons only by default, widened to show the workspace and names.
+  const [rail, setRail] = useState(() => { try { return localStorage.getItem("tagent.rail") === "1" } catch { return false } })
+  const toggleRail = () => setRail(v => { try { localStorage.setItem("tagent.rail", v ? "0" : "1") } catch { /* not remembered in private mode */ } return !v })
+  const railText = rail ? "" : "md:hidden"
+  const railRow = rail ? "md:w-full md:justify-start md:px-1" : ""
   const toggleByTask = () => setByTask(v => { try { localStorage.setItem("tagent.byTask", v ? "0" : "1") } catch { /* not remembered in private mode */ } return !v })
   const ordered = useMemo(() => {
     const groups = new Map<string, Agent[]>()
@@ -228,21 +234,22 @@ export default function App() {
 
   return (
     <TooltipProvider>
-      <div className="app-viewport flex flex-col bg-sidebar">
+      <div className="app-viewport flex flex-col bg-sidebar md:flex-row">
         {/* viewport-fit=cover lets the page reach under the status bar and the window overlay; the bar's insets keep its content clear of them. */}
-        <header className="flex h-[calc(2.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b bg-card pt-[env(safe-area-inset-top)] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] md:gap-2 md:pl-[max(0.75rem,env(safe-area-inset-left))] md:pr-[max(0.75rem,env(safe-area-inset-right))]">
+        <header className={`flex h-[calc(2.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b bg-card pt-[env(safe-area-inset-top)] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] md:h-auto md:flex-col md:gap-2 md:overflow-y-auto md:border-r md:border-b-0 md:py-2 md:pt-[max(0.5rem,env(safe-area-inset-top))] md:pr-1.5 md:pl-[max(0.375rem,env(safe-area-inset-left))] ${rail ? "md:w-48 md:items-stretch" : "md:w-11"}`}>
           {!home && <Button variant="ghost" size="icon-xs" className="max-sm:size-8" onClick={() => nav("/")} aria-label="Back to home" title="Back to home"><ArrowLeft /></Button>}
-          <a href="#/" className="flex shrink-0 items-center gap-1.5 text-[13px] font-semibold max-md:hidden"><span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground"><SquareTerminal className="size-3.5" /></span><span className="hidden sm:inline">tagent</span><span className="hidden font-normal text-muted-foreground lg:inline"> · {state?.host ?? ""}</span></a>
-          <div className="min-w-0 flex-1 overflow-hidden [&_button]:max-w-full"><ProjectSelect value={dir} projects={state?.projects ?? []} onChange={(d) => { setDir(d); setPicked(undefined); nav("/") }} onAdd={() => setAddWorkspace(true)} /></div>
+          <a href="#/" className="flex shrink-0 items-center gap-1.5 text-[13px] font-semibold max-md:hidden"><span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground"><SquareTerminal className="size-3.5" /></span><span className={cn("truncate", railText)}>tagent<span className="font-normal text-muted-foreground"> · {state?.host ?? ""}</span></span></a>
+          <Button variant="ghost" size="icon-xs" className={cn("max-md:hidden", rail && "self-end")} aria-label={rail ? "Collapse menu" : "Expand menu"} title={rail ? "Collapse menu" : "Expand menu: workspace and names"} aria-expanded={rail} onClick={toggleRail}>{rail ? <PanelLeftClose /> : <PanelLeftOpen />}</Button>
+          <div className={cn("min-w-0 flex-1 overflow-hidden md:flex-none [&_button]:max-w-full md:[&_button]:w-full", railText)}><ProjectSelect value={dir} projects={state?.projects ?? []} onChange={(d) => { setDir(d); setPicked(undefined); nav("/") }} onAdd={() => setAddWorkspace(true)} /></div>
           <div ref={setTabSlot} className="flex shrink-0 md:hidden" />
-          <div className="ml-auto flex items-center gap-1 max-md:flex-1 max-md:justify-end">
-            <a href="#/memory" className="max-md:hidden px-1.5 text-[13px] text-muted-foreground hover:text-foreground">Memory</a>{panes.length > 0 && <a href="#/custom" className="max-md:hidden px-1.5 text-[13px] text-muted-foreground hover:text-foreground">Custom</a>}
-            <PaneMenu shown={panesOf(shown)} exts={exts ?? []} onAdd={addToLayout} onChanged={extPoll.reload} />
-            <Notifications items={notices} dir={dir ?? ''} onOpen={openNotice} />
-            <Button size="xs" className="max-sm:size-7" onClick={() => setNewOpen(true)}><Plus /> <span className="hidden sm:inline">New agent</span></Button>
-            {canFull && <Button className="hidden sm:inline-flex" variant="ghost" size="icon-xs" aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"} onClick={() => void toggleFull()}>{full ? <Minimize2 /> : <Maximize2 />}</Button>}
-            <Button variant="ghost" size="icon-xs" className="max-sm:hidden" aria-label={`Web theme: ${webTheme}`} title={`Web theme: ${webTheme} (this browser only)`} onClick={() => setWebTheme(nextTheme[webTheme])}>{webTheme === "dark" ? <Moon /> : webTheme === "light" ? <Sun /> : <Monitor />}</Button>
-            <Button variant="ghost" size="icon-xs" className="max-sm:hidden" aria-label="Settings" title="Settings" onClick={() => nav("/settings")}><Settings /></Button>
+          <div className={cn("ml-auto flex items-center gap-1 max-md:flex-1 max-md:justify-end md:ml-0 md:flex-1 md:flex-col", rail && "md:items-stretch")}>
+            <a href="#/memory" aria-label="Memory" title="Memory" className="flex h-6 items-center gap-1.5 px-1 text-[13px] text-muted-foreground hover:text-foreground max-md:hidden"><Brain className="size-3.5 shrink-0" /><span className={railText}>Memory</span></a>{panes.length > 0 && <a href="#/custom" aria-label="Custom" title="Custom" className="flex h-6 items-center gap-1.5 px-1 text-[13px] text-muted-foreground hover:text-foreground max-md:hidden"><Blocks className="size-3.5 shrink-0" /><span className={railText}>Custom</span></a>}
+            <PaneMenu wide={rail} shown={panesOf(shown)} exts={exts ?? []} onAdd={addToLayout} onChanged={extPoll.reload} />
+            <Notifications wide={rail} items={notices} dir={dir ?? ''} onOpen={openNotice} />
+            <Button size="xs" className={cn("max-sm:size-7 md:order-first", !rail && "md:size-7 md:px-0 md:has-[>svg]:px-0")} aria-label="New agent" title="New agent" onClick={() => setNewOpen(true)}><Plus /> <span className={cn("hidden sm:inline", railText)}>New agent</span></Button>
+            {canFull && <Button className={cn("hidden sm:inline-flex", railRow)} variant="ghost" size="icon-xs" aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen" : "Full screen"} onClick={() => void toggleFull()}>{full ? <Minimize2 /> : <Maximize2 />}{rail && <span className="max-md:hidden">Full screen</span>}</Button>}
+            <Button variant="ghost" size="icon-xs" className={cn("max-sm:hidden", railRow)} aria-label={`Web theme: ${webTheme}`} title={`Web theme: ${webTheme} (this browser only)`} onClick={() => setWebTheme(nextTheme[webTheme])}>{webTheme === "dark" ? <Moon /> : webTheme === "light" ? <Sun /> : <Monitor />}{rail && <span className="max-md:hidden">Theme</span>}</Button>
+            <Button variant="ghost" size="icon-xs" className={cn("max-sm:hidden", railRow)} aria-label="Settings" title="Settings" onClick={() => nav("/settings")}><Settings />{rail && <span className="max-md:hidden">Settings</span>}</Button>
             {/* Below 768px (where the Workflows pane is not shown) the header keeps back, project, new agent and notifications; the rest lives here. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className="max-sm:size-8 md:hidden" aria-label="More" title="More"><Menu /></Button></DropdownMenuTrigger>
