@@ -21,14 +21,17 @@ import (
 // runs (the name when empty), and the arguments and environment every launch of
 // it gets. A leading ~/ in an env value is the home directory. Usage commands
 // feed the web Usage panel. Efforts are the levels it accepts: nil keeps the
-// built-in levels of its kind, empty means it takes no effort.
+// built-in levels of its kind, empty means it takes no effort. HideQuota hides
+// the built-in quota row of a shared account (see QuotaRows); it does not stop
+// routing from reading the quota.
 type HarnessSpec struct {
-	Name    string            `yaml:"name"`
-	Command string            `yaml:"command"`
-	Args    []string          `yaml:"args"`
-	Env     map[string]string `yaml:"env"`
-	Usage   []UsageSpec       `yaml:"usage"`
-	Efforts []string          `yaml:"efforts"`
+	Name      string            `yaml:"name"`
+	Command   string            `yaml:"command"`
+	Args      []string          `yaml:"args"`
+	Env       map[string]string `yaml:"env"`
+	Usage     []UsageSpec       `yaml:"usage"`
+	Efforts   []string          `yaml:"efforts"`
+	HideQuota bool              `yaml:"hide_quota"`
 
 	// Facts set in code and never read from yml. Aliases are command base names
 	// that count as this harness. Levels are the effort levels a command of this
@@ -299,6 +302,27 @@ func IsQuota(name string) bool {
 		}
 	}
 	return false
+}
+
+// QuotaRows reports the built-in provider quotas ("claude", "codex") the
+// configured harnesses use. A provider is configured when an entry of that kind
+// has no env (env means another account, as in routing); it is shown when a
+// configured entry does not set hide_quota. Without harnesses.yml the built-in
+// list applies, so both are configured and shown.
+func QuotaRows() (configured, shown map[string]bool) {
+	configured, shown = map[string]bool{}, map[string]bool{}
+	list, _ := LoadHarnesses()
+	for _, h := range list {
+		spec, _ := Agent(harnessKind(list, h.Name))
+		if spec.Quota == "" || len(h.Env) > 0 {
+			continue
+		}
+		configured[spec.Quota] = true
+		if !h.HideQuota {
+			shown[spec.Quota] = true
+		}
+	}
+	return configured, shown
 }
 
 // EffortFlags is the argv that passes level to a command of this name, nil when it takes none.

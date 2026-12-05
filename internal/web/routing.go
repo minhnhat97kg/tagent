@@ -88,10 +88,15 @@ func routingUsers(dir string) map[string][]string {
 // routingState is the page's state: quota and selection come from internal/routing only.
 func (s *server) routingState(dir string) routingView {
 	snap := s.quota()
-	v := routingView{Path: routing.Path(), Providers: []routingProvider{
-		{ID: "claude", Name: "Claude", Five: routingWin(snap.Claude.Five), Week: routingWin(snap.Claude.Week), Stale: snap.Claude.Stale},
-		{ID: "codex", Name: "Codex", Five: routingWin(snap.Codex.Five), Week: routingWin(snap.Codex.Week), Stale: snap.Codex.Stale},
-	}, Harnesses: roles.HarnessNames(), Efforts: roles.EffortMap(), Tiers: []routingTier{}, Roles: []tasks.BoardRoleSummary{}}
+	providers := []routingProvider{}
+	configured, _ := roles.QuotaRows()
+	if configured["claude"] {
+		providers = append(providers, routingProvider{ID: "claude", Name: "Claude", Five: routingWin(snap.Claude.Five), Week: routingWin(snap.Claude.Week), Stale: snap.Claude.Stale})
+	}
+	if configured["codex"] {
+		providers = append(providers, routingProvider{ID: "codex", Name: "Codex", Five: routingWin(snap.Codex.Five), Week: routingWin(snap.Codex.Week), Stale: snap.Codex.Stale})
+	}
+	v := routingView{Path: routing.Path(), Providers: providers, Harnesses: roles.HarnessNames(), Efforts: roles.EffortMap(), Tiers: []routingTier{}, Roles: []tasks.BoardRoleSummary{}}
 	if bc, e := tasks.LoadBoardConfig(dir); e == nil {
 		v.Roles = bc.Summary().Roles
 	}

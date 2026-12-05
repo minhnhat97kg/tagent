@@ -141,3 +141,40 @@ func TestRegisteredHarnessQuotaAndEffort(t *testing.T) {
 		t.Fatalf("pi on another provider QuotaFor = %q, want none", got)
 	}
 }
+
+// The usage display follows harnesses.yml: a built-in quota is configured by an
+// entry of its kind without env, and shown unless every such entry hides it.
+func TestQuotaRowsFollowConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	path := filepath.Join(dir, "tagent", "harnesses.yml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	check := func(wantConfigured, wantShown []string) {
+		t.Helper()
+		configured, shown := QuotaRows()
+		for _, name := range []string{"claude", "codex"} {
+			if configured[name] != slices.Contains(wantConfigured, name) || shown[name] != slices.Contains(wantShown, name) {
+				t.Fatalf("configured=%v shown=%v, want %v %v", configured, shown, wantConfigured, wantShown)
+			}
+		}
+	}
+	check([]string{"claude", "codex"}, []string{"claude", "codex"}) // no file: the built-ins
+	if err := os.WriteFile(path, []byte("harnesses: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check([]string{"claude", "codex"}, []string{"claude", "codex"}) // an empty file too
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("harnesses:\n  - name: claude\n  - name: pi\n")
+	check([]string{"claude"}, []string{"claude"}) // no codex entry, no codex row
+	write("harnesses:\n  - name: Claude API\n    command: claude\n    env: {CLAUDE_CONFIG_DIR: ~/.claude-api}\n")
+	check(nil, nil) // another account: not the subscription quota
+	write("harnesses:\n  - name: claude\n    hide_quota: true\n")
+	check([]string{"claude"}, nil) // still read for routing, not shown
+}

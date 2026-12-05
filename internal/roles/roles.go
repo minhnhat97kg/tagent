@@ -34,8 +34,17 @@ var legacyHarnesses = []string{"claude", "codex", "opencode"}
 // harnesses.yml counts as the command it runs.
 func Harness(command string) string {
 	// ponytail: reads harnesses.yml per non-built-in lookup; cache if it shows in a profile.
+	if command == "" || slices.ContainsFunc(registry, func(e HarnessSpec) bool { return e.Name == command }) {
+		return kindOf(command)
+	}
+	list, _ := LoadHarnesses()
+	return harnessKind(list, command)
+}
+
+// harnessKind is the rest of Harness for a name that may be an entry of list,
+// so a caller that already loaded the list does not read the file per entry.
+func harnessKind(list []HarnessSpec, command string) string {
 	if command != "" && !slices.ContainsFunc(registry, func(e HarnessSpec) bool { return e.Name == command }) {
-		list, _ := LoadHarnesses()
 		for _, h := range list {
 			if h.Name == command && h.Command != "" {
 				command = h.Command

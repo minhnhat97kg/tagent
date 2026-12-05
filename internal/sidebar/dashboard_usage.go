@@ -9,9 +9,10 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"tagent/internal/config"
+	"tagent/internal/harnessusage"
 	"tagent/internal/metrics"
 	"tagent/internal/quota"
+	"tagent/internal/roles"
 	"tagent/internal/tasks"
 )
 
@@ -74,17 +75,19 @@ func (m Model) quotaCell(used *float64) string {
 	return lipgloss.NewStyle().Foreground(color).Render("●") + lipgloss.NewStyle().Foreground(m.theme.TextPrimary).Render(fmt.Sprintf(" %3.0f%%", v))
 }
 
-// quotaGrid is the provider quotas as a grid: a 5h/7d header over one row per provider.
+// quotaGrid is the provider quotas as a grid: a 5h/7d header over one row per
+// provider the configured harnesses show (see roles.QuotaRows).
 func (m Model) quotaGrid(ps map[string]quota.Provider) []string {
 	dim := lipgloss.NewStyle().Foreground(m.theme.TextMuted)
 	out := []string{dim.Render(fmt.Sprintf("%-7s %-7s %s", "", "5h", "7d"))}
-	for _, name := range []string{"Claude", "Codex"} {
-		if !config.UsageShown(name) {
+	_, shown := roles.QuotaRows()
+	for _, p := range []struct{ name, quota string }{{"Claude", "claude"}, {"Codex", "codex"}} {
+		if !shown[p.quota] {
 			continue
 		}
-		p := ps[name]
-		row := lipgloss.NewStyle().Foreground(m.theme.TextPrimary).Bold(true).Render(fmt.Sprintf("%-7s", name)) + " " + m.quotaCell(p.Five.Used) + "  " + m.quotaCell(p.Week.Used)
-		if p.Stale {
+		q := ps[p.name]
+		row := lipgloss.NewStyle().Foreground(m.theme.TextPrimary).Bold(true).Render(fmt.Sprintf("%-7s", p.name)) + " " + m.quotaCell(q.Five.Used) + "  " + m.quotaCell(q.Week.Used)
+		if q.Stale {
 			row += dim.Render(" stale")
 		}
 		out = append(out, row)
@@ -127,10 +130,24 @@ func compactTokens(n int64) string {
 // quotaGet reads the provider quotas; tests stub it so the golden does not depend on this machine.
 var quotaGet = func() quota.Snapshot { return metrics.Usage.Quota() }
 
+// usageRows reads the configured harness usage rows; tests stub it, since the
+// real one runs the commands in harnesses.yml.
+var usageRows = func() []harnessusage.Row { return metrics.Usage.Rows() }
+
+// harnessUsageLine is one configured usage row: "<harness> <label>" and its percentage.
+func (m Model) harnessUsageLine(r harnessusage.Row, width int) string {
+	name := strings.TrimSpace(r.Harness + " " + r.Label)
+	cell := m.quotaCell(r.Used)
+	if r.Error {
+		cell = lipgloss.NewStyle().Foreground(m.theme.TextMuted).Render("error")
+	}
+	return fitLine(" "+lipgloss.NewStyle().Foreground(m.theme.TextPrimary).Bold(true).Render(name)+" "+cell, width)
+}
+
 // usageLines is the Usage card body for rows body rows: what runs now, then the
-// provider quotas, tokens today and the sparkline. Now and tokens always show;
-// the sparkline comes next if one row is left, then the quota grid if its three
-// rows and width fit too.
+// provider quotas, the configured harness usage, tokens today and the sparkline.
+// Now and tokens always show; the sparkline comes next if one row is left, then
+// the quota grid if its rows and width fit too, then as many harness rows as fit.
 func (m Model) usageLines(width, rows int) []string {
 	dim := lipgloss.NewStyle().Foreground(m.theme.TextMuted)
 	_, now := metrics.OverviewFacts(m.scopePanes(""), m.notes, m.metricState)
@@ -141,16 +158,24 @@ func (m Model) usageLines(width, rows int) []string {
 	left := rows - len(out) - 1 // the tokens row
 	chart := left >= 1
 	left -= b2i(chart)
-	if left >= 3 && (config.UsageShown("Claude") || config.UsageShown("Codex")) {
+	if left >= 2 {
 		q := quotaGet()
 		grid := m.quotaGrid(map[string]quota.Provider{"Claude": q.Claude, "Codex": q.Codex})
-		fits := true
+		fits := len(grid) > 1 && left >= len(grid)
 		for _, l := range grid {
 			fits = fits && ansi.StringWidth(l) <= width
 		}
 		if fits {
 			out = append(out, grid...)
+			left -= len(grid)
 		}
+	}
+	for _, r := range usageRows() {
+		if left < 1 {
+			break
+		}
+		out = append(out, m.harnessUsageLine(r, width))
+		left--
 	}
 	today := metrics.TokenWindow(m.metricState, time.Now(), 7).Today
 	out = append(out, dim.Render("Tokens today ")+lipgloss.NewStyle().Foreground(m.theme.TextPrimary).Bold(true).Render(compactTokens(today)))

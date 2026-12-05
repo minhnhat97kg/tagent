@@ -45,7 +45,7 @@ func TestRoutingAPI(t *testing.T) {
 	}
 
 	w := request(s, "GET", url, "", true)
-	if v := view(w); w.Code != 200 || len(v.Tiers) != 0 || v.WhenExhausted != "block" || v.Limits["claude"] != 90 || len(v.Providers) != 2 {
+	if v := view(w); w.Code != 200 || len(v.Tiers) != 0 || v.WhenExhausted != "block" || v.Limits["claude"] != 90 || len(v.Providers) != 1 || v.Providers[0].ID != "claude" {
 		t.Fatal(w.Body.String())
 	}
 	if v := view(w); strings.Join(v.Harnesses, ",") != "claude,Claude API,pi" {

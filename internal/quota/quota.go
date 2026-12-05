@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -12,8 +11,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"tagent/internal/apppath"
+	"testing"
 	"time"
+
+	"tagent/internal/apppath"
+	"tagent/internal/roles"
 )
 
 type Window struct {
@@ -138,7 +140,12 @@ func claude() Provider {
 	}
 	return Provider{}
 }
+
+// codex asks `codex app-server`. Tests never spawn it.
 func codex() Provider {
+	if testing.Testing() {
+		return Provider{}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "codex", "app-server", "--stdio")
@@ -236,7 +243,17 @@ func Get() Snapshot {
 	defer mu.Unlock()
 	if time.Since(last) >= time.Minute {
 		last = time.Now()
-		go func() { c := claude(); d := codex(); mu.Lock(); cached = Snapshot{c, d}; mu.Unlock() }()
+		configured, _ := roles.QuotaRows()
+		probeCodex := configured["codex"] // no codex entry, no `codex app-server` process
+		go func() {
+			c, d := claude(), Provider{}
+			if probeCodex {
+				d = codex()
+			}
+			mu.Lock()
+			cached = Snapshot{c, d}
+			mu.Unlock()
+		}()
 	}
 	return cached
 }
@@ -252,29 +269,4 @@ func (w Window) ResetAt() time.Time {
 		at, _ = time.Parse(time.RFC3339, v)
 	}
 	return at
-}
-
-func format(w Window) string {
-	if w.Used == nil {
-		return "n/a"
-	}
-	s := fmt.Sprintf("%.0f%%", *w.Used)
-	at := w.ResetAt()
-	if *w.Used > 80 && !at.IsZero() {
-		s += " reset " + at.Local().Format("Jan 2 15:04")
-		if at.Before(time.Now()) {
-			s += " (stale)" // the snapshot predates this window's reset
-		}
-	}
-	return s
-}
-
-// Lines is one row per tool: label, 5-hour window, weekly window.
-func (s Snapshot) Lines() []string {
-	return []string{"Claude " + func() string {
-		if s.Claude.Stale {
-			return "(stale) "
-		}
-		return ""
-	}() + format(s.Claude.Five) + "·" + format(s.Claude.Week) + "  Codex " + format(s.Codex.Five) + "·" + format(s.Codex.Week)}
 }

@@ -186,8 +186,11 @@ edits `routing.yaml`; the TUI reads it, and changing a tier's candidates is web-
   action saves at once and shows what the server selects now; it polls every 3 s.
 - The candidate pickers offer the same harness list, served as `harnesses` by
   the API. The Agents page Harness picker uses it too. Provider cards cover
-  only Claude and Codex; a usage-backed harness shows its percentages in the
-  Usage panel and on its candidates, with no card of its own.
+  only the configured providers (Claude and Codex, see
+  [harnesses.yml](../README.md#cli)); a usage-backed harness shows its
+  percentages in the Usage panel and on its candidates, with no card of its own.
+  With no codex entry there is no Codex card, and a `pi:openai-codex/*` candidate
+  reads its quota as unknown (`unknown: available` by default).
 - API: `GET` and `PUT /api/routing?dir=`. The server computes candidate state and
   the selection; the page only displays them. Each candidate carries `ref` (with
   `@N`), `state`, `why`, `until` (own threshold, null if inherited), `threshold`

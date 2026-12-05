@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"tagent/internal/roles"
@@ -75,7 +76,12 @@ func refreshModels() {
 	modelMu.Unlock()
 }
 
+// run asks the harness CLI. Tests never do: listing has side effects (`opencode
+// models` starts a server and leaves it running).
 func run(name string, args ...string) string {
+	if testing.Testing() {
+		return ""
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	out, _ := exec.CommandContext(ctx, name, args...).Output()

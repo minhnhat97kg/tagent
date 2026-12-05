@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"tagent/internal/config"
 	"tagent/internal/metrics"
 	"tagent/internal/quota"
+	"tagent/internal/roles"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
 	"time"
@@ -81,10 +81,11 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 		days = 30
 	}
 	providers := []provider{}
-	if config.UsageShown("Claude") {
+	_, shown := roles.QuotaRows()
+	if shown["claude"] {
 		providers = append(providers, provider{"Claude", q.Claude.Five.Used, q.Claude.Week.Used, q.Claude.Stale})
 	}
-	if config.UsageShown("Codex") {
+	if shown["codex"] {
 		providers = append(providers, provider{"Codex", q.Codex.Five.Used, q.Codex.Week.Used, q.Codex.Stale})
 	}
 	writeJSON(w, map[string]any{"dir": dir, "project": filepath.Base(tasks.MainRoot(dir)), "attention": attention, "now": now, "providers": providers, "harnesses": metrics.Usage.Rows(), "tokens": metrics.TokenWindow(state, time.Now(), days)})

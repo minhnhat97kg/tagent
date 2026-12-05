@@ -18,12 +18,6 @@ func TestFixtures(t *testing.T) {
 	if d.Five.Used == nil || *d.Five.Used != 23 || d.Week.Used == nil || *d.Week.Used != 45 {
 		t.Fatalf("Codex: %+v", d)
 	}
-	if l := (Snapshot{c, d}).Lines(); len(l) != 1 || !strings.Contains(l[0], "12%·34%") || !strings.Contains(l[0], "23%·45%") {
-		t.Fatalf("lines: %q", l)
-	}
-	if l := (Snapshot{}).Lines(); !strings.Contains(l[0], "n/a") {
-		t.Fatalf("empty: %q", l)
-	}
 }
 
 func TestOAuthFixtures(t *testing.T) {
@@ -40,7 +34,7 @@ func TestOAuthFixtures(t *testing.T) {
 		}
 	}
 	p := ParseClaude([]byte(`{"cachedUsageUtilization":{"fetchedAtMs":1,"utilization":{"five_hour":{"utilization":16}}}}`))
-	if !p.Stale || !strings.Contains((Snapshot{Claude: p}).Lines()[0], "(stale)") {
+	if !p.Stale || p.Five.Used == nil || *p.Five.Used != 16 {
 		t.Fatalf("fallback: %+v", p)
 	}
 }

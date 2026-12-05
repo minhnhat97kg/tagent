@@ -208,26 +208,37 @@ harnesses:
   - name: pi
 ```
 
-An entry may add `usage`: rows for the web **Usage** panel, each a `command` and an
-optional `label`. The command runs with `sh -c` in your home directory, with the web
+The **Usage** card (TUI sidebar and web) lists two kinds of rows, both driven by
+this file:
+
+- **Provider quotas**: Claude and Codex, read from their own login. A provider is
+  listed when some entry of that kind has no `env` — an entry with `env` is
+  another account, so `Claude API` alone does not show the Claude subscription
+  quota. `hide_quota: true` on every such entry hides the row (routing still
+  reads the quota). Without this file the built-in list applies, so both rows
+  show; to drop Codex, list your harnesses without it.
+- **Harness usage**: the `usage:` rows below. Show one by adding the entry or the
+  `usage:` item; hide it by removing the item (or the entry).
+
+```yaml
+harnesses:
+  - name: claude
+    hide_quota: true                      # no Claude subscription row
+  - name: pi-go
+    command: pi
+    usage:
+      - label: month
+        command: ~/bin/my-usage           # your script; prints e.g. 42
+      - label: disk
+        command: df -P "$HOME" | awk 'NR==2 {print $5}'
+```
+
+A `usage` command runs with `sh -c` in your home directory, with the web
 server's environment plus the entry's `env`. It must exit 0 within 5 seconds and print
 only the percentage **used**, 0–100 (`42`, `42.5` or `42%`); anything else shows `error`
 on that row. Results are cached for about 60 seconds and refreshed in the background.
 Commands are read only from this file, and neither they nor `env` reach the browser.
-The panel's checklist button chooses which rows this device shows.
-
-```yaml
-harnesses:
-  - name: Claude API
-    command: claude
-    env:
-      CLAUDE_CONFIG_DIR: ~/.claude-api
-    usage:
-      - label: month
-        command: ~/bin/claude-api-usage   # your script; prints e.g. 42
-      - label: disk
-        command: df -P "$HOME" | awk 'NR==2 {print $5}'
-```
+The web Usage panel's checklist button chooses which rows that device shows.
 
 | Command | Does |
 |---|---|
