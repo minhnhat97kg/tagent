@@ -1,4 +1,5 @@
 import { useRef, useState } from "react"
+import { ListTodo, Workflow as WorkflowIcon } from "lucide-react"
 import { Board, TaskDrawer } from "@/components/Board"
 import { NoPaneChrome, PaneHeader } from "@/components/PaneChrome"
 import { TasksPanel } from "@/components/panels/TasksPanel"
@@ -37,7 +38,8 @@ export function TasksColumn({ proj, dir, reload }: { proj?: Project; dir: string
     <PaneHeader as="div" pane={tab} className="mb-1 h-8 shrink-0 px-1.5">
       <div role="tablist" aria-label="Tasks or workflows" className="flex min-w-0 flex-1 items-center gap-1">
         {(["tasks", "workflows"] as const).map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => pick(t)}
-          className={cn("h-7 rounded-md px-2.5 text-[12.5px] font-semibold capitalize", tab === t ? "bg-accent" : "text-muted-foreground hover:text-foreground")}>{t}</button>)}
+          aria-label={t} title={t === "tasks" ? "Tasks" : "Workflows"}
+          className={cn("flex h-7 items-center justify-center rounded-md px-2.5", tab === t ? "bg-accent" : "text-muted-foreground hover:text-foreground")}>{t === "tasks" ? <ListTodo className="size-4" /> : <WorkflowIcon className="size-4" />}</button>)}
       </div>
     </PaneHeader>
     <NoPaneChrome>

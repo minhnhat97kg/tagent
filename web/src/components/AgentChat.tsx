@@ -219,7 +219,7 @@ export function AgentChat({ pane, onOpenTerminal, onUnavailable, project, onSave
   const renderRow = (r: Row) => r.kind === "msg" ? <Message key={r.item.id} item={r.item} onSave={onSave} /> : createdTask(r) ? <TaskCard key={r.call.id} row={r} project={project} /> : <AskCard key={r.call.id} ask={toAsk(r)!} answer={r.output === undefined ? undefined : cleanAnswer(r.output)} actions={r.output === undefined ? actions : undefined} picked={r.output === undefined ? picked : undefined} />
   const renderSeg = (seg: Row[]) => isWork(seg[0]!) ? <WorkGroup key={rowKey(seg[0]!)} rows={seg} /> : renderRow(seg[0]!)
   const inHeader = headerSlot !== undefined
-  const chevron = inHeader ? "@max-md:hidden" : undefined
+  const chevron = inHeader ? "hidden" : undefined
   const bar = <>
     <p role="status" className={inHeader ? "sr-only" : "flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground"}>
       {!inHeader && (feed?.status === "running" ? <Loader2 className="size-3 shrink-0 animate-spin" /> : <span className={`size-1.5 shrink-0 rounded-full ${feed?.status === "waiting" ? "bg-amber-500" : feed?.status === "error" ? "bg-destructive" : "bg-emerald-500"}`} />)}
@@ -228,7 +228,7 @@ export function AgentChat({ pane, onOpenTerminal, onUnavailable, project, onSave
     {!!feed?.queued.length && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" title={feed.queued.join("\n")}>{feed.queued.length} queued</span>}
     {effort.length > 0 && <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="xs" variant="ghost" aria-label="Effort" className="ml-auto shrink-0 text-muted-foreground"><Gauge />{effortSet?.pane === pane ? effortSet.level : <span className={inHeader ? "@max-md:sr-only" : undefined}>effort</span>}<ChevronDown className={chevron} /></Button>
+        <Button size="xs" variant="ghost" aria-label="Effort" className="ml-auto shrink-0 text-muted-foreground"><Gauge />{effortSet?.pane === pane ? effortSet.level : <span className={inHeader ? "sr-only" : undefined}>effort</span>}<ChevronDown className={chevron} /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {effort.map(l => <DropdownMenuItem key={l} onSelect={() => void chooseEffort(l)}>{l}</DropdownMenuItem>)}
@@ -236,7 +236,7 @@ export function AgentChat({ pane, onOpenTerminal, onUnavailable, project, onSave
     </DropdownMenu>}
     {model && <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="xs" variant="ghost" aria-label={`Model: ${model}`} className={`${effort.length ? "" : "ml-auto "}min-w-0 shrink-0 font-mono text-muted-foreground ${inHeader ? "max-w-28 @md:max-w-48" : "max-sm:max-w-[40%]"}`}><Cpu /><span className={inHeader ? "truncate @max-[18rem]:sr-only" : "truncate"}>{inHeader ? model.replace(/^claude-/, "") : model}</span><ChevronDown className={chevron} /></Button>
+        <Button size="xs" variant="ghost" aria-label={`Model: ${model}`} className={`${effort.length ? "" : "ml-auto "}min-w-0 shrink-0 font-mono text-muted-foreground ${inHeader ? "max-w-28 @2xl:max-w-44" : "max-sm:max-w-[40%]"}`}><Cpu /><span className={inHeader ? "sr-only" : "truncate"}>{inHeader ? model.replace(/^claude-/, "") : model}</span><ChevronDown className={chevron} /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {(state?.models?.[harness ?? ""] ?? []).map(m => <DropdownMenuItem key={m} onSelect={() => void chooseModel(m)}>{m}</DropdownMenuItem>)}
