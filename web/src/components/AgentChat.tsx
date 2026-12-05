@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Bubble, Composer, Fold, Markup, Typing, chatColumn, chatIndent, composerInput, sendButton } from "@/components/ChatParts"
 import { paneInput } from "@/lib/paneInput"
-import { clock, createdTask, currentModel, runningTool, splitSystem, toRows, type Feed, type Item, type Row } from "@/lib/transcript"
+import { clock, createdTask, currentModel, formatTokens, runningTool, splitSystem, toRows, type Feed, type Item, type Row } from "@/lib/transcript"
 import { cn } from "@/lib/utils"
 import { commandMatches } from "@/lib/harnessCommands"
 import { useAppState } from "@/state"
@@ -220,12 +220,18 @@ export function AgentChat({ pane, onOpenTerminal, onUnavailable, project, onSave
   const renderSeg = (seg: Row[]) => isWork(seg[0]!) ? <WorkGroup key={rowKey(seg[0]!)} rows={seg} /> : renderRow(seg[0]!)
   const inHeader = headerSlot !== undefined
   const chevron = inHeader ? "hidden" : undefined
+  // The server sends the last request's prompt against the model window; clamp a stale percent.
+  const usage = feed?.context && { ...feed.context, percent: Math.min(100, Math.max(0, feed.context.percent)) }
   const bar = <>
     <p role="status" className={inHeader ? "sr-only" : "flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground"}>
       {!inHeader && (feed?.status === "running" ? <Loader2 className="size-3 shrink-0 animate-spin" /> : <span className={`size-1.5 shrink-0 rounded-full ${feed?.status === "waiting" ? "bg-amber-500" : feed?.status === "error" ? "bg-destructive" : "bg-emerald-500"}`} />)}
       <span className="truncate">{status}</span>
     </p>
     {!!feed?.queued.length && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" title={feed.queued.join("\n")}>{feed.queued.length} queued</span>}
+    {usage && <span title={`${usage.used.toLocaleString()} of ${usage.window.toLocaleString()} tokens (${usage.percent}%)`}
+      className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] tabular-nums", usage.percent >= 95 ? "bg-destructive/10 text-destructive" : usage.percent >= 80 ? "bg-amber-500/10 text-amber-700 dark:text-amber-400" : "bg-muted text-muted-foreground")}>
+      <span className="hidden @2xl:inline">{formatTokens(usage.used)}/{formatTokens(usage.window)} · </span>{usage.percent}%
+    </span>}
     {effort.length > 0 && <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button size="xs" variant="ghost" aria-label="Effort" className="ml-auto shrink-0 text-muted-foreground"><Gauge />{effortSet?.pane === pane ? effortSet.level : <span className={inHeader ? "sr-only" : undefined}>effort</span>}<ChevronDown className={chevron} /></Button>

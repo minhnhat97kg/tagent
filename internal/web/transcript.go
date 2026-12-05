@@ -8,14 +8,17 @@ import (
 	"strings"
 	"time"
 
+	"tagent/internal/metrics"
 	"tagent/internal/queue"
 	"tagent/internal/tmux"
 	"tagent/internal/transcript"
+	"tagent/internal/usage"
 )
 
 type transcriptJSON struct {
 	Harness     string            `json:"harness"`
 	Status      string            `json:"status"`
+	Context     *contextJSON      `json:"context,omitempty"`
 	Items       []transcript.Item `json:"items"`
 	Cursor      string            `json:"cursor"`
 	Reset       bool              `json:"reset"`
@@ -27,6 +30,13 @@ type transcriptJSON struct {
 	Ask         *transcript.Ask   `json:"ask,omitempty"`
 }
 
+// contextJSON is the open agent's last prompt against its model's context window.
+type contextJSON struct {
+	Used    int64 `json:"used"`
+	Window  int64 `json:"window"`
+	Percent int   `json:"percent"`
+}
+
 // transcript returns an agent's conversation (active branch) after ?after=<cursor>.
 func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 	pane := r.PathValue("pane")
@@ -35,10 +45,11 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := string(tmux.ParsePaneStatus(tmux.GetPaneOptionValue(pane, tmux.PaneStatusOpt)))
+	sessionID := tmux.GetPaneOptionValue(pane, tmux.PaneSessionID)
 	out := transcriptJSON{Harness: tmux.GetPaneOptionValue(pane, tmux.PaneAgent), Status: status, Items: []transcript.Item{}, Queued: append([]string{}, queue.List(pane)...)}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
-	page, err := transcript.Read(ctx, out.Harness, tmux.GetPaneOptionValue(pane, tmux.PaneSessionID), r.URL.Query().Get("after"))
+	page, err := transcript.Read(ctx, out.Harness, sessionID, r.URL.Query().Get("after"))
 	switch {
 	case errors.Is(err, transcript.ErrUnsupported):
 		out.Unsupported = true
@@ -48,6 +59,12 @@ func (s *server) transcript(w http.ResponseWriter, r *http.Request) {
 		out.Items, out.Cursor, out.Reset, out.More = page.Items, page.Cursor, page.Reset, page.More
 	}
 	if tmux.IsClaude(out.Harness) {
+		// The last request's prompt fills the model's context window; cumulative billed tokens are not it.
+		if c, ok := metrics.Usage.Context(sessionID); ok && !out.Unreadable {
+			if w := usage.Window(c.Model); w > 0 && c.Used > 0 {
+				out.Context = &contextJSON{Used: c.Used, Window: w, Percent: min(100, int((c.Used*100+w/2)/w))}
+			}
+		}
 		// A pending AskUserQuestion is not in the transcript until answered; read it off the screen.
 		if screen, err := tmux.CaptureTail(pane, 40); err == nil {
 			if out.Ask = transcript.ParseAsk(screen); out.Ask != nil {

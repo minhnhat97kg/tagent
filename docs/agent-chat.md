@@ -19,6 +19,7 @@ The mode is remembered per agent in this browser. The default is Chat on phones 
 - A working indicator at the end of the thread while the agent runs; the status line in the header says whether it is working, waiting, idle or failed.
 - Each tool call as one line (`Edit Board.tsx`, `Bash go test ./...`); tap to see its input and output. Reasoning is collapsed.
 - A ticket the agent creates (MCP `task_add` or `tagent task add`) as its own card: `#id`, title and live status from the board, tap opens the ticket drawer.
+- A context chip in the header: prompt tokens of the agent's last request against its model's context window, with the percentage (`45k/200k · 23%`; narrow panes show the percentage only). It appears after the first reply, turns amber from 80%, red from 95%, and is hidden when the harness reports no usage or the model's window is unknown. It is the current context size, not the cumulative billed tokens.
 - A status line: working (with the current tool), waiting for approval, idle, or error.
 - A composer: Enter sends and Shift+Enter adds a newline on desktop; the send button works on touch. Messages are typed right away, also while the agent is working. Only while it waits on a question or approval are they queued (and listed) until it is idle.
 

@@ -343,6 +343,29 @@ test("the thread shows a working indicator only while the agent runs, and messag
   expect(screen.queryByText("Working")).toBeNull()
 })
 
+test("shows the last request's context and hides the chip without data", async () => {
+  const title = `${(45400).toLocaleString()} of ${(200000).toLocaleString()} tokens (23%)`
+  mocks.api.mockReset().mockResolvedValue(feed({ context: { used: 45400, window: 200000, percent: 23 } }))
+  mount()
+  const chip = await screen.findByTitle(title)
+  expect(chip.textContent).toBe("45.4k/200k · 23%")
+  cleanup()
+  mocks.api.mockReset().mockResolvedValue(feed({ items: [{ id: "a.0", role: "assistant", text: "no usage" }] }))
+  mount()
+  await screen.findByText("no usage")
+  expect(screen.queryByTitle(/tokens \(/)).toBeNull()
+})
+
+test("the context chip updates after a reply and caps its percent", async () => {
+  const title = (used: number, pct: number) => `${used.toLocaleString()} of ${(200000).toLocaleString()} tokens (${pct}%)`
+  mocks.api.mockReset()
+    .mockResolvedValueOnce(feed({ status: "running", context: { used: 1000, window: 200000, percent: 1 } }))
+    .mockResolvedValue(feed({ status: "running", context: { used: 400000, window: 200000, percent: 140 } }))
+  mount()
+  expect((await screen.findByTitle(title(1000, 1))).textContent).toBe("1k/200k · 1%")
+  await waitFor(() => expect(screen.getByTitle(title(400000, 100)).textContent).toBe("400k/200k · 100%"), { timeout: 3000 })
+})
+
 test("puts the model control in the header slot when given one", async () => {
   mocks.api.mockReset().mockResolvedValue(feed({ items: [{ id: "a.0", role: "assistant", text: "Hi", model: "claude-opus-5-5" }] }))
   const slot = document.body.appendChild(document.createElement("div"))

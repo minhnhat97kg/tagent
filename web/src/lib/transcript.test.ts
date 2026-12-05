@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { clock, createdTask, getMode, runningTool, setMode, splitSystem, toRows, type Item } from "./transcript"
+import { clock, createdTask, formatTokens, getMode, runningTool, setMode, splitSystem, toRows, type Item } from "./transcript"
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -65,4 +65,12 @@ test("createdTask finds tickets made by MCP task_add or `tagent task add`, nothi
   expect(createdTask(row("Bash", '{"command":"tagent task add T; tagent task ls"}', "error: x\n73"))).toBeUndefined()
   expect(createdTask(row("mcp__tagent__task_add", "{}", "error: title required"))).toBeUndefined()
   expect(createdTask(row("mcp__tagent__task_add", "{}"))).toBeUndefined()
+})
+
+test("token counts are short enough for a phone header", () => {
+  expect(formatTokens(950)).toBe("950")
+  expect(formatTokens(45_400)).toBe("45.4k")
+  expect(formatTokens(200_000)).toBe("200k")
+  expect(formatTokens(1_000_000)).toBe("1M")
+  expect(formatTokens(1_200_000)).toBe("1.2M")
 })

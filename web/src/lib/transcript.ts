@@ -14,6 +14,14 @@ export interface Feed {
   queued: string[]
   screen?: string
   ask?: Ask
+  context?: { used: number; window: number; percent: number }
+}
+
+// formatTokens shortens a token count: 950, 45.4k, 1.2M.
+export function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
+  if (n >= 1000) return `${(Math.round(n / 100) / 10).toString().replace(/\.0$/, "")}k`
+  return String(n)
 }
 
 // A pending AskUserQuestion read off the agent's screen (the transcript has it only once answered).

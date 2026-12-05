@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"tagent/internal/transcript"
 	"time"
@@ -68,10 +69,19 @@ func human(n int64) string {
 // Root is where Claude Code keeps transcripts.
 func Root() string { return transcript.ClaudeRoot() }
 
+// Context is the prompt size of a session's last assistant request.
+// Unlike Tokens it is a snapshot, not a sum: it is what fills the context window.
+type Context struct {
+	Used  int64
+	Model string
+}
+
 type cached struct {
 	mod  time.Time
 	size int64
 	t    Tokens
+	ctx  Context
+	has  bool // ctx was found in the transcript
 }
 
 var (
@@ -82,8 +92,33 @@ var (
 // ForSession returns a Claude session's usage; ok=false when its
 // transcript isn't found. Re-reads only when the file changed.
 func ForSession(sessionID string) (Tokens, bool) {
+	c, ok := load(sessionID)
+	return c.t, ok
+}
+
+// ContextUsed returns the prompt size of the session's last assistant request and the
+// model that answered it; ok=false when there is no such request yet.
+func ContextUsed(sessionID string) (Context, bool) {
+	c, ok := load(sessionID)
+	return c.ctx, ok && c.has
+}
+
+// Window is the context window of a Claude model id; 0 when the model is not one.
+// The [1m] marker selects the 1M beta; every other Claude model has 200K.
+func Window(model string) int64 {
+	switch {
+	case strings.Contains(model, "[1m]"):
+		return 1_000_000
+	case strings.HasPrefix(model, "claude-"), model == "haiku", model == "sonnet", model == "opus":
+		return 200_000
+	}
+	return 0
+}
+
+// load resolves the session's transcript and parses it again only when the file changed.
+func load(sessionID string) (cached, bool) {
 	if sessionID == "" {
-		return Tokens{}, false
+		return cached{}, false
 	}
 	var path string
 	if matches, _ := filepath.Glob(filepath.Join(Root(), "*", sessionID+".jsonl")); len(matches) > 0 {
@@ -95,32 +130,33 @@ func ForSession(sessionID string) (Tokens, bool) {
 		path = transcript.Find(ctx, "claude", sessionID)
 	}
 	if path == "" {
-		return Tokens{}, false
+		return cached{}, false
 	}
 	st, err := os.Stat(path)
 	if err != nil {
-		return Tokens{}, false
+		return cached{}, false
 	}
 	mu.Lock()
 	c, hit := cache[path]
 	mu.Unlock()
 	if hit && c.mod.Equal(st.ModTime()) && c.size == st.Size() {
-		return c.t, true
+		return c, true
 	}
-	t, err := parse(path)
+	t, ctx, has, err := parse(path, sessionID)
 	if err != nil {
-		return Tokens{}, false
+		return cached{}, false
 	}
+	c = cached{mod: st.ModTime(), size: st.Size(), t: t, ctx: ctx, has: has}
 	mu.Lock()
-	cache[path] = cached{st.ModTime(), st.Size(), t}
+	cache[path] = c
 	mu.Unlock()
-	return t, true
+	return c, true
 }
 
-func parse(path string) (Tokens, error) {
+func parse(path, sessionID string) (Tokens, Context, bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return Tokens{}, err
+		return Tokens{}, Context{}, false, err
 	}
 	defer f.Close()
 	type usage struct {
@@ -133,21 +169,35 @@ func parse(path string) (Tokens, error) {
 		} `json:"cache_creation"`
 	}
 	var line struct {
-		Type    string `json:"type"`
-		Message struct {
+		Type        string `json:"type"`
+		SessionID   string `json:"sessionId"`
+		IsSidechain bool   `json:"isSidechain"`
+		Message     struct {
 			ID    string `json:"id"`
+			Model string `json:"model"`
 			Usage *usage `json:"usage"`
 		} `json:"message"`
 	}
 	byID := map[string]usage{}
+	var ctx Context
+	var has bool
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 64<<20) // transcript lines can be huge
 	for sc.Scan() {
-		line.Type, line.Message.ID, line.Message.Usage = "", "", nil
+		line.Type, line.SessionID, line.IsSidechain, line.Message.ID, line.Message.Model, line.Message.Usage = "", "", false, "", "", nil
 		if json.Unmarshal(sc.Bytes(), &line) != nil || line.Type != "assistant" || line.Message.Usage == nil {
 			continue
 		}
 		byID[line.Message.ID] = *line.Message.Usage
+		// The context is the last main request, in file order; sidechains and other
+		// sessions in the same file are not this conversation's request.
+		if line.IsSidechain || line.Message.Model == "<synthetic>" || (line.SessionID != "" && line.SessionID != sessionID) {
+			continue
+		}
+		if u := line.Message.Usage; u.In+u.CacheRead+u.CacheWrite > 0 {
+			ctx = Context{Used: u.In + u.CacheRead + u.CacheWrite, Model: line.Message.Model}
+			has = true
+		}
 	}
 	var t Tokens
 	for _, u := range byID {
@@ -158,5 +208,5 @@ func parse(path string) (Tokens, error) {
 		}
 		t.Add(one)
 	}
-	return t, sc.Err()
+	return t, ctx, has, sc.Err()
 }

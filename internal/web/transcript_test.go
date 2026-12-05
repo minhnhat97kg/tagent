@@ -85,3 +85,51 @@ func TestTranscriptStripsPastedContentWrapper(t *testing.T) {
 		t.Fatalf("%s", w.Body)
 	}
 }
+
+func TestTranscriptContextField(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	path := filepath.Join(home, ".claude", "projects", "p", "s1.jsonl")
+	os.MkdirAll(filepath.Dir(path), 0700)
+	os.WriteFile(path, []byte(`{"type":"user","uuid":"u","message":{"role":"user","content":"ask"}}`+"\n"+
+		`{"type":"assistant","uuid":"a","parentUuid":"u","message":{"id":"m1","model":"claude-sonnet-5-5","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":400,"output_tokens":9,"cache_read_input_tokens":40000,"cache_creation_input_tokens":5000}}}`+"\n"), 0600)
+	fake := tmux.NewFake()
+	fake.Set("claude", "show", "-t", "%3", "-pv", tmux.PaneAgent)
+	fake.Set("s1", "show", "-t", "%3", "-pv", tmux.PaneSessionID)
+	fake.Set("idle", "show", "-t", "%3", "-pv", tmux.PaneStatusOpt)
+	defer tmux.SetRunner(fake)()
+	s := &server{token: "secret", dir: t.TempDir()}
+
+	w := request(s, "GET", "/api/agents/%253/transcript", "", true)
+	var got struct {
+		Context *struct {
+			Used    int64
+			Window  int64
+			Percent int
+		}
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err, w.Body.String())
+	}
+	if got.Context == nil || got.Context.Used != 45400 || got.Context.Window != 200000 || got.Context.Percent != 23 {
+		t.Fatalf("context = %+v in %s", got.Context, w.Body)
+	}
+}
+
+func TestTranscriptContextOmittedNonClaude(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	fake := tmux.NewFake()
+	fake.Set("pi", "show", "-t", "%3", "-pv", tmux.PaneAgent)
+	fake.Set("s1", "show", "-t", "%3", "-pv", tmux.PaneSessionID)
+	fake.Set("idle", "show", "-t", "%3", "-pv", tmux.PaneStatusOpt)
+	defer tmux.SetRunner(fake)()
+	s := &server{token: "secret", dir: t.TempDir()}
+
+	w := request(s, "GET", "/api/agents/%253/transcript", "", true)
+	if strings.Contains(w.Body.String(), `"context"`) {
+		t.Fatalf("non-Claude harness has context: %s", w.Body)
+	}
+}
