@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"tagent/internal/vieneu"
 )
@@ -29,18 +30,26 @@ func main() {
 	g2pDict := flag.String("g2p-dict", filepath.Join(dir, "vieneu", "sea_g2p.bin"), "sea-g2p dictionary")
 	threads := flag.Int("threads", 4, "ggml threads")
 	southMarker := flag.String("south-marker", filepath.Join(dir, "vieneu", "south-remap.on"), "when this file exists, phonemes are remapped to Southern pronunciation (experiment)")
+	idle := flag.Duration("idle", 5*time.Minute, "unload the model after this much idle time; the next request reloads it (0 = never)")
 	flag.Parse()
 
-	eng, err := vieneu.Open(vieneu.Config{
+	cfg := vieneu.Config{
 		Model: *model, ReferenceCodes: *codes, SpeakerEmbedding: *emb,
 		G2PLibrary: *g2pLib, G2PDict: *g2pDict, Threads: *threads, SouthMarker: *southMarker, Voices: voiceDirs(filepath.Join(dir, "vieneu")),
-	})
+	}
+	eng, err := newLazy(func() (synth, error) {
+		eng, err := vieneu.Open(cfg)
+		if err != nil {
+			return nil, err // literal nil: a nil *vieneu.Engine in the interface would not test as nil
+		}
+		return eng, nil
+	}, *idle)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer eng.Close()
 
-	log.Printf("tts-server listening on %s", *addr)
+	log.Printf("tts-server listening on %s (idle unload after %v)", *addr, *idle)
 	log.Fatal(http.ListenAndServe(*addr, handler(eng)))
 }
 
@@ -63,7 +72,7 @@ func voiceDirs(root string) map[string]vieneu.Voice {
 	return voices
 }
 
-func handler(eng *vieneu.Engine) http.Handler {
+func handler(eng synth) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet: // health check
