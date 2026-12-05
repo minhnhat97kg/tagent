@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"tagent/internal/exitcode"
 
 	"tagent/internal/panes"
 	"tagent/internal/tasks"
@@ -41,22 +42,22 @@ func paneList() string {
 func cmdPane(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 1 && args[0] == "ls" {
 		fmt.Fprint(stdout, paneList())
-		return exitOK
+		return exitcode.OK
 	}
 	if len(args) != 4 || args[0] != "add" || args[2] != "--file" {
 		fmt.Fprintln(stderr, "usage: tagent pane add <name> --file <path|->\n       tagent pane ls")
-		return exitUsage
+		return exitcode.Usage
 	}
 	html, err := readPaneFile(args[3])
 	if err == nil {
 		var msg string
 		if msg, err = paneAdd(args[1], html); err == nil {
 			fmt.Fprintln(stdout, msg)
-			return exitOK
+			return exitcode.OK
 		}
 	}
 	fmt.Fprintln(stderr, "pane:", err)
-	return exitFailure
+	return exitcode.Failure
 }
 
 func readPaneFile(path string) (string, error) {

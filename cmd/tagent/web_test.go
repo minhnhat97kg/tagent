@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"tagent/internal/exitcode"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestSecondWebAddsWorkspaceToRunning(t *testing.T) {
 	other := t.TempDir()
 	t.Chdir(other)
 	var out, errOut bytes.Buffer
-	if code := cmdWeb([]string{"--addr", "127.0.0.1:1"}, &out, &errOut); code != exitOK {
+	if code := cmdWeb([]string{"--addr", "127.0.0.1:1"}, &out, &errOut); code != exitcode.OK {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	if !bytes.Contains(out.Bytes(), []byte("added ")) {

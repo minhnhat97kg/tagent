@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"syscall"
+	"tagent/internal/exitcode"
 	"time"
 
 	"tagent/internal/board"
@@ -26,7 +27,7 @@ func cmdWeb(args []string, stdout, stderr io.Writer) int {
 	addr := fs.String("addr", "127.0.0.1:7777", "listen address (0.0.0.0:7777 for remote access)")
 	token := fs.String("token", os.Getenv("TMUX_AGENT_WEB_TOKEN"), "access token (default: random)")
 	if err := fs.Parse(args); err != nil {
-		return exitUsage
+		return exitcode.Usage
 	}
 	if *token == "" {
 		*token = savedWebToken()
@@ -35,20 +36,20 @@ func cmdWeb(args []string, stdout, stderr io.Writer) int {
 	lock, running, err := claimWeb()
 	if err != nil {
 		fmt.Fprintln(stderr, "web:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	if lock == nil {
 		if running.Addr == "" {
 			fmt.Fprintln(stderr, "web: a tagent web server is starting but not listening yet; try again")
-			return exitFailure
+			return exitcode.Failure
 		}
 		root, err := web.Forward(running, dir)
 		if err != nil {
 			fmt.Fprintln(stderr, "web:", err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		fmt.Fprintf(stdout, "added %s to running tagent: %s\n", root, web.URLs(running.Addr, running.Token)[0])
-		return exitOK
+		return exitcode.OK
 	}
 	if _, err := board.AddWorkspace(dir); err != nil {
 		fmt.Fprintln(stderr, "web: workspace:", err)
@@ -59,9 +60,9 @@ func cmdWeb(args []string, stdout, stderr io.Writer) int {
 	}
 	if err := lock.Serve(*addr, *token, dir, dispatchBoardAction); err != nil {
 		fmt.Fprintln(stderr, "web:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // claimWeb takes web.lock, or returns the running server. It waits up to 2s for

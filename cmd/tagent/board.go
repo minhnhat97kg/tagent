@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
+	"tagent/internal/agentcli"
+	"tagent/internal/exitcode"
 
 	"tagent/internal/board"
 	"tagent/internal/queue"
@@ -26,7 +27,7 @@ import (
 func cmdBoard(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "usage: tagent board run|init|validate|migrate [--dir DIR] [--dry-run]")
-		return exitUsage
+		return exitcode.Usage
 	}
 	wd, _ := os.Getwd()
 	fs := flag.NewFlagSet("board", flag.ContinueOnError)
@@ -34,7 +35,7 @@ func cmdBoard(args []string, stdout, stderr io.Writer) int {
 	dir := fs.String("dir", wd, "repository directory")
 	dryRun := fs.Bool("dry-run", false, "migrate: print the mapping without changing tickets")
 	if fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
-		return exitUsage
+		return exitcode.Usage
 	}
 	var err error
 	switch args[0] {
@@ -83,13 +84,13 @@ func cmdBoard(args []string, stdout, stderr io.Writer) int {
 		defer stop()
 		err = board.RunWith(ctx, *dir, dispatchBoardAction, boardRolePanes)
 	default:
-		return exitUsage
+		return exitcode.Usage
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "board:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // boardRolePanes lists this board's panes of role by ticket, idle or not.
@@ -192,7 +193,7 @@ func dispatchBoardAction(a board.Action) error {
 			_ = tasks.RecordDispatch(scope, a.Event.Task, tasks.Event{To: a.Event.To, Role: "ci", Prompt: tasks.CapText(prompt, 8000)})
 		}
 		go func() {
-			if err := runStatus(a); err != nil {
+			if err := board.RunStatus(a); err != nil {
 				if a.OnError != nil {
 					a.OnError(err)
 				}
@@ -255,7 +256,7 @@ func dispatchBoardAction(a board.Action) error {
 		o.BrowserProfile = browserProfile
 		o.Remote, o.Container = remote, container
 		if remote.Host != "" || container != "" {
-			if err := ensureBoardScraper(); err != nil { // a remote or docker pane's status comes only from the scraper
+			if err := board.EnsureScraper(); err != nil { // a remote or docker pane's status comes only from the scraper
 				return err
 			}
 		}
@@ -307,10 +308,10 @@ func dispatchBoardAction(a board.Action) error {
 		}
 		_ = tasks.RecordDispatch(scope, a.Event.Task, tasks.Event{To: a.Event.To, Role: a.Agent, Harness: harness, Model: a.Model, Effort: a.Effort, Tier: a.Tier, Route: a.Route, Pane: pane, PaneName: tmux.GetPaneOptionValue(pane, tmux.PaneName), Prompt: tasks.CapText(a.Prompt, 8000)})
 	}
-	// cmdSend handles active/approval states. Unknown startup states must queue too.
+	// agentcli.Send handles active/approval states. Unknown startup states must queue too.
 	status := tmux.GetPaneOptionValue(pane, tmux.PaneStatusOpt)
 	if status != string(tmux.StatusIdle) {
-		if err := ensureBoardScraper(); err != nil {
+		if err := board.EnsureScraper(); err != nil {
 			return err
 		}
 		_, _, err := queue.PushRank(pane, a.Prompt, priority)
@@ -321,7 +322,7 @@ func dispatchBoardAction(a board.Action) error {
 		return err
 	}
 	// System send: no sender, so the prompt is never signed, even when this process inherited TMUX_PANE.
-	if code := sendPrompt([]string{pane, a.Prompt}, "", io.Discard, os.Stderr); code != exitOK {
+	if code := agentcli.SendPrompt([]string{pane, a.Prompt}, "", io.Discard, os.Stderr); code != exitcode.OK {
 		return fmt.Errorf("send to %s failed", pane)
 	}
 	if a.ResumePrompt != nil {
@@ -409,27 +410,4 @@ func withRoleInstructions(role, instructions, prompt string) string {
 
 func withRoleMemory(role, memory, prompt string) string {
 	return "Memory of " + role + " from earlier work:\n\n" + memory + "\n\n" + prompt
-}
-
-// Reuse the existing singleton scraper and its queue consumer.
-func ensureBoardScraper() error {
-	if v, _ := tmux.GetOption("@agent_scrape"); v == "off" {
-		return nil
-	}
-	v, _ := tmux.GetOption("@agent_scrape_pid")
-	pid, _ := strconv.Atoi(v)
-	if pid > 0 && syscall.Kill(pid, 0) == nil {
-		return nil
-	}
-	bin, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(bin, "scrape")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err = cmd.Start(); err != nil {
-		return err
-	}
-	go cmd.Wait()
-	return nil
 }

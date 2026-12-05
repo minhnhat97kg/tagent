@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 	"testing"
 
 	"tagent/internal/spawn"
@@ -36,7 +38,7 @@ func TestTaskDoneRemovesCleanWorkflowWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errs bytes.Buffer
-	if code := cmdTask([]string{"move", ticket.ID, "done"}, &out, &errs); code != exitOK {
+	if code := taskcli.Cmd([]string{"move", ticket.ID, "done"}, &out, &errs); code != exitcode.OK {
 		t.Fatal(errs.String())
 	}
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {

@@ -11,11 +11,11 @@ has an equal or lower rank. Dependencies point downward:
 
 ```
 rank 8  web, watch, configui       front ends: HTTP/WebSocket, TUI watcher, settings screen
-rank 7  sidebar                    Bubble Tea TUI
+rank 7  sidebar, agentcli          Bubble Tea TUI; agent pane commands
 rank 6  scrape                     pane/transcript scraping; feeds TUI and web
 rank 5  schedule                   scheduled jobs that drive the board
-rank 4  board, agents, spawn
-                                   board dispatcher; agent helpers; spawn (pane launch)
+rank 4  board, agents, spawn, taskcli
+                                   board dispatcher; agent helpers; spawn (pane launch); task CLI
 rank 3  routing, metrics, mcpserve
                                    harness routing; cost/metrics aggregation; MCP server
 rank 2  tasks, hook, install, queue, roster, worktree
@@ -24,7 +24,7 @@ rank 1  config, tmux, notify, usage, quota, harnessusage, workflow,
         sharedctx, setup, skillsrc, panes
                                    config values, tmux access, usage/quota, workflow
 rank 0  apppath, activity, adapter, checkpoint, clipboard, clock, event,
-        frametest, git, library, memgraph, portscan, process, report, roles,
+        exitcode, frametest, git, library, memgraph, portscan, process, report, roles,
         session, settings, skill, toollabel, transcript, ummem, version,
         vieneu, workplace
                                    leaves: paths, clocks, roles data, stores
@@ -66,9 +66,10 @@ These are tracked for later slices of the refactor, not enforced yet:
 - Usage reads go through one interface, `metrics.UsageSource` (`metrics.Usage`).
 - Two memory stores exist: `memgraph` and `ummem`. `docs/ummem.md` treats
   `ummem` as canonical; `memgraph` is untouched by this refactor.
-- `cmd/tagent` holds about 5.5k lines of logic that belongs in `internal/`
-  (CI step runner in `board_run.go`, `agentcli.go`, `task.go`; the
-  MCP ticket and pane tools in `mcp.go`).
+- `cmd/tagent` still holds logic that belongs in `internal/`: the MCP ticket
+  and pane tools in `mcp.go`. The CI step runner, agent pane commands and
+  task CLI moved out (`internal/board/ci.go`, `internal/agentcli`,
+  `internal/taskcli`).
 
 ## How to add
 

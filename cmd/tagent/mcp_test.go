@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"tagent/internal/exitcode"
 	"testing"
 
 	"tagent/internal/mcpserve"
@@ -163,20 +164,20 @@ func TestPaneCLI(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "p.html")
 	os.WriteFile(f, []byte("<p>cli</p>"), 0o644)
 	var out, errb bytes.Buffer
-	if code := cmdPane([]string{"add", "cli", "--file", f}, &out, &errb); code != exitOK {
+	if code := cmdPane([]string{"add", "cli", "--file", f}, &out, &errb); code != exitcode.OK {
 		t.Fatalf("add: %d %s", code, errb.String())
 	}
 	out.Reset()
 	if cmdPane([]string{"ls"}, &out, &errb); out.String() != "cli\tagent, read-only\n" {
 		t.Fatalf("ls: %q", out.String())
 	}
-	if code := cmdPane([]string{"add", "../x", "--file", f}, &out, &errb); code != exitFailure {
+	if code := cmdPane([]string{"add", "../x", "--file", f}, &out, &errb); code != exitcode.Failure {
 		t.Fatalf("bad name: %d", code)
 	}
-	if code := cmdPane([]string{"add", "x"}, &out, &errb); code != exitUsage {
+	if code := cmdPane([]string{"add", "x"}, &out, &errb); code != exitcode.Usage {
 		t.Fatalf("usage: %d", code)
 	}
-	if code := cmdPane([]string{"add", "x", "--file", filepath.Join(t.TempDir(), "none")}, &out, &errb); code != exitFailure {
+	if code := cmdPane([]string{"add", "x", "--file", filepath.Join(t.TempDir(), "none")}, &out, &errb); code != exitcode.Failure {
 		t.Fatalf("missing file: %d", code)
 	}
 }

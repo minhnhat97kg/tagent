@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"tagent/internal/exitcode"
 
 	"tagent/internal/library"
 	"tagent/internal/skill"
@@ -20,12 +21,12 @@ const libraryUsage = `usage: tagent library scan
 func cmdLibrary(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, libraryUsage)
-		return exitUsage
+		return exitcode.Usage
 	}
 	wd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(stderr, "library:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	root := tasks.MainRoot(wd)
 	home, _ := os.UserHomeDir()
@@ -38,19 +39,19 @@ func cmdLibrary(args []string, stdout, stderr io.Writer) int {
 		results, err := library.AddDefaults(root, skill.Render("tagent"))
 		if err != nil {
 			fmt.Fprintln(stderr, "library:", err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		return printLibraryResults(results, stdout)
 	}
 	fmt.Fprintln(stderr, libraryUsage)
-	return exitUsage
+	return exitcode.Usage
 }
 
 func libraryScan(home, root string, stdout, stderr io.Writer) int {
 	cands, warnings, err := library.Scan(home, root)
 	if err != nil {
 		fmt.Fprintln(stderr, "library:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	for _, w := range warnings {
 		fmt.Fprintln(stderr, "warning:", w)
@@ -71,7 +72,7 @@ func libraryScan(home, root string, stdout, stderr io.Writer) int {
 	if len(cands) == 0 {
 		fmt.Fprintln(stdout, "nothing to import")
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // libraryImport copies the named items in. --all takes every candidate that is not
@@ -90,14 +91,14 @@ func libraryImport(args []string, home, root string, stdout, stderr io.Writer) i
 			sel = append(sel, library.Selection{Kind: kind, Name: name})
 		default:
 			fmt.Fprintln(stderr, libraryUsage)
-			return exitUsage
+			return exitcode.Usage
 		}
 	}
 	if all {
 		cands, _, err := library.Scan(home, root)
 		if err != nil {
 			fmt.Fprintln(stderr, "library:", err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		for _, c := range cands {
 			if c.Err == "" {
@@ -107,19 +108,19 @@ func libraryImport(args []string, home, root string, stdout, stderr io.Writer) i
 	}
 	if len(sel) == 0 {
 		fmt.Fprintln(stderr, libraryUsage)
-		return exitUsage
+		return exitcode.Usage
 	}
 	results, err := library.Import(home, root, sel, replace)
 	if err != nil {
 		fmt.Fprintln(stderr, "library:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	return printLibraryResults(results, stdout)
 }
 
 // printLibraryResults prints one line per item and fails when any item errored.
 func printLibraryResults(results []library.Result, stdout io.Writer) int {
-	code, mcp := exitOK, false
+	code, mcp := exitcode.OK, false
 	for _, r := range results {
 		line := fmt.Sprintf("%s %s:%s", r.Status, r.Kind, r.Name)
 		if r.Error != "" {
@@ -130,7 +131,7 @@ func printLibraryResults(results []library.Result, stdout io.Writer) int {
 			fmt.Fprintf(stdout, "  %s\n", r.Note)
 		}
 		if r.Status == "error" {
-			code = exitFailure
+			code = exitcode.Failure
 		}
 		mcp = mcp || (r.Kind == "mcp" && (r.Status == "imported" || r.Status == "replaced"))
 	}

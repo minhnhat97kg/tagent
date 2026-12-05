@@ -1,4 +1,4 @@
-package main
+package taskcli
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"tagent/internal/exitcode"
 	"time"
 
 	"tagent/internal/board"
@@ -17,12 +18,12 @@ import (
 	"tagent/internal/tmux"
 )
 
-func cmdTask(args []string, stdout, stderr io.Writer) int {
+func Cmd(args []string, stdout, stderr io.Writer) int {
 	wd, _ := os.Getwd()
 	scope := tasks.Scope(wd)
 	if err := taskBinding(scope, args); err != nil {
 		fmt.Fprintln(stderr, "task:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	if withUsage := len(args) == 2 && args[0] == "ls" && args[1] == "--usage"; len(args) == 0 || (len(args) == 1 && args[0] == "ls") || withUsage {
 		for _, t := range tasks.ByActivity(tasks.List(scope)) {
@@ -40,11 +41,11 @@ func cmdTask(args []string, stdout, stderr io.Writer) int {
 			}
 			fmt.Fprintln(stdout)
 		}
-		return exitOK
+		return exitcode.OK
 	}
 	usage := func() int {
 		fmt.Fprintln(stderr, "usage: tagent task [ls [--usage]] | add [--desc details] [--to name[,name]] [--needs id[,id]] [--priority high|normal|low] [--auto-start] [--workflow name [--input k=v]...] <text> | done <id> [note] | close <id> [reason] | purge --closed [--yes] | move <id> <status> [comment] | retry <id> | start <id> [workflow|pane] | set <id> <configured-status> [note] | assign <id> <name[,name]|-> | needs <id> <id[,id]|-> | priority <id> <high|normal|low> | auto <id> <on|off> | workflow <id> <name|-> | show <id> | attachments <id> | comment <id> [--attach path]... [--diff] <text> | due <id> <YYYY-MM-DD|-> | rm <id>")
-		return exitUsage
+		return exitcode.Usage
 	}
 	var err error
 	switch args[0] {
@@ -101,7 +102,7 @@ func cmdTask(args []string, stdout, stderr io.Writer) int {
 			err = tasks.Move(scope, args[1], args[2], body, opt)
 		}
 		if err == nil {
-			err = dispatchEntry(wd, scope, args[1], args[2])
+			err = DispatchEntry(wd, scope, args[1], args[2])
 		}
 	case "show":
 		brief := len(args) == 3 && args[2] == "--brief"
@@ -115,7 +116,7 @@ func cmdTask(args []string, stdout, stderr io.Writer) int {
 		}
 		if brief {
 			var text string
-			text, err = briefView(scope, t)
+			text, err = BriefView(scope, t)
 			fmt.Fprint(stdout, text)
 			break
 		}
@@ -490,9 +491,9 @@ func cmdTask(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "task:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // taskBinding keeps a per-ticket chat pane on its ticket: the pane option
@@ -501,7 +502,7 @@ func cmdTask(args []string, stdout, stderr io.Writer) int {
 // ticket is not — the chat changes its own ticket, not the board. This guards
 // the CLI only: a shell can still unset TMUX_PANE or change directory.
 // briefView is the compact agent context (`task show --brief`) and the MCP task_show result.
-func briefView(scope string, t tasks.Task) (string, error) {
+func BriefView(scope string, t tasks.Task) (string, error) {
 	events, err := tasks.ReadEvents(scope, 0)
 	if err != nil {
 		return "", err
@@ -525,7 +526,7 @@ func briefView(scope string, t tasks.Task) (string, error) {
 
 // dispatchEntry starts the board dispatcher when a ticket enters a status that
 // has a role or run. Shared by `task move` and the MCP task_move tool.
-func dispatchEntry(wd, scope, id, to string) error {
+func DispatchEntry(wd, scope, id, to string) error {
 	cfg, err := tasks.LoadBoardConfig(wd)
 	if err != nil {
 		return err
@@ -543,7 +544,7 @@ func dispatchEntry(wd, scope, id, to string) error {
 			if err := board.Register(wd); err != nil {
 				return fmt.Errorf("entry persisted, dispatcher startup failed (not confirmed dispatched): %w", err)
 			}
-			if err := ensureBoardScraper(); err != nil {
+			if err := board.EnsureScraper(); err != nil {
 				return fmt.Errorf("entry persisted, dispatcher startup failed (not confirmed dispatched): %w", err)
 			}
 			return nil

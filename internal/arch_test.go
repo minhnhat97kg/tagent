@@ -29,7 +29,7 @@ const modulePrefix = "tagent/internal/"
 var rank = map[string]int{
 	// 0: leaves; import no other internal package (or only other rank-0 ones).
 	"apppath": 0, "activity": 0, "checkpoint": 0, "clipboard": 0, "clock": 0, "event": 0,
-	"frametest": 0, "git": 0, "library": 0, "memgraph": 0, "portscan": 0,
+	"exitcode": 0, "frametest": 0, "git": 0, "library": 0, "memgraph": 0, "portscan": 0,
 	"process": 0, "report": 0, "roles": 0, "session": 0, "settings": 0,
 	"skill": 0, "toollabel": 0, "transcript": 0, "ummem": 0, "version": 0,
 	"workplace": 0, "adapter": 0, "vieneu": 0,
@@ -47,7 +47,7 @@ var rank = map[string]int{
 	"routing": 3, "metrics": 3, "mcpserve": 3,
 
 	// 4: board dispatcher; spawn starts agents on routing and tasks.
-	"agents": 4, "board": 4, "spawn": 4,
+	"agents": 4, "board": 4, "spawn": 4, "taskcli": 4,
 
 	// 5: schedule drives board.
 	"schedule": 5,
@@ -55,8 +55,8 @@ var rank = map[string]int{
 	// 6: scrape aggregates board, schedule, hook, tasks.
 	"scrape": 6,
 
-	// 7: TUI.
-	"sidebar": 7,
+	// 7: TUI; agentcli drives the sidebar's pane commands.
+	"sidebar": 7, "agentcli": 7,
 
 	// 8: front ends (web and watch consume the TUI and config). configui is
 	// the settings screen: it sits on the TUI and board, so it ranks with them.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"strings"
+	"tagent/internal/exitcode"
 	"tagent/internal/tmux"
 	"testing"
 )
@@ -15,7 +16,7 @@ func TestCmdHandoffClearsOwner(t *testing.T) {
 	fake.Set("", "resize-window", "-A", "-t", "%42")
 	t.Setenv("TMUX_PANE", "%42")
 	var errs bytes.Buffer
-	if code := cmdHandoff(nil, &errs); code != exitOK {
+	if code := cmdHandoff(nil, &errs); code != exitcode.OK {
 		t.Fatalf("code %d: %s", code, errs.String())
 	}
 	calls := []string{}
@@ -31,7 +32,7 @@ func TestCmdHandoffClearsOwner(t *testing.T) {
 }
 func TestCmdHandoffRequiresPane(t *testing.T) {
 	t.Setenv("TMUX_PANE", "")
-	if cmdHandoff(nil, &bytes.Buffer{}) != exitUsage {
+	if cmdHandoff(nil, &bytes.Buffer{}) != exitcode.Usage {
 		t.Fatal("missing pane accepted")
 	}
 }

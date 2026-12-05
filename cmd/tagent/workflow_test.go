@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"tagent/internal/board"
+	"tagent/internal/exitcode"
 	"tagent/internal/spawn"
 	"tagent/internal/tasks"
 	"testing"
@@ -23,9 +24,9 @@ func TestWorkflowWait(t *testing.T) {
 		if _, e = tasks.Update(scope, ticket.ID, status, nil); e != nil {
 			t.Fatal(e)
 		}
-		want := exitFailure
+		want := exitcode.Failure
 		if status == "done" {
-			want = exitOK
+			want = exitcode.OK
 		}
 		if got := waitWorkflow(context.Background(), scope, ticket.ID, io.Discard); got != want {
 			t.Fatal(got, want)
@@ -37,7 +38,7 @@ func TestWorkflowWait(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if waitWorkflow(ctx, scope, ticket.ID, io.Discard) != exitFailure {
+	if waitWorkflow(ctx, scope, ticket.ID, io.Discard) != exitcode.Failure {
 		t.Fatal("cancel accepted")
 	}
 }
@@ -111,7 +112,7 @@ jobs:
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = runStatus(a[0]); e != nil {
+	if e = board.RunStatus(a[0]); e != nil {
 		t.Fatal(e)
 	}
 	got, e := tasks.Get(scope, ticket.ID)

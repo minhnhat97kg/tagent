@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"tagent/internal/exitcode"
 	"text/tabwriter"
 	"time"
 
@@ -127,7 +128,7 @@ func sessionRow(s sessionInfo, now time.Time) []string {
 func cmdSessions(args []string, stdout, stderr io.Writer) int {
 	usage := func() int {
 		fmt.Fprintln(stderr, "usage: tagent sessions ls | tagent sessions gc [--dry-run]")
-		return exitUsage
+		return exitcode.Usage
 	}
 	if len(args) == 0 {
 		return usage()
@@ -135,7 +136,7 @@ func cmdSessions(args []string, stdout, stderr io.Writer) int {
 	sessions, err := listSessions()
 	if err != nil {
 		fmt.Fprintln(stderr, "sessions:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	switch {
 	case args[0] == "ls" && len(args) == 1:
@@ -161,5 +162,5 @@ func cmdSessions(args []string, stdout, stderr io.Writer) int {
 	default:
 		return usage()
 	}
-	return exitOK
+	return exitcode.OK
 }

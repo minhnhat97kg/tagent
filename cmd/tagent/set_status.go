@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"tagent/internal/exitcode"
 
 	"tagent/internal/hook"
 	"tagent/internal/tmux"
@@ -24,13 +25,13 @@ import (
 // package. It is not re-encoded here.
 func cmdSetStatus(args []string) int {
 	if len(args) == 0 {
-		return exitOK
+		return exitcode.OK
 	}
 	status := args[0]
 
 	pane := os.Getenv("TMUX_PANE")
 	if pane == "" {
-		return exitOK
+		return exitcode.OK
 	}
 
 	// `--agent NAME`: the call comes from a harness integration (e.g. the
@@ -49,9 +50,9 @@ func cmdSetStatus(args []string) int {
 		}
 		tmux.SetPaneOption(pane, "@pane_harness_status", status)
 		hook.Transition(pane, agent, tmux.PaneStatus(last), tmux.PaneStatus(status))
-		return exitOK
+		return exitcode.OK
 	}
 
 	hook.ApplyPaneStatus(pane, status)
-	return exitOK
+	return exitcode.OK
 }

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"tagent/internal/exitcode"
 
 	"tagent/internal/tasks"
 	"tagent/internal/workplace"
@@ -16,7 +17,7 @@ import (
 // the done (or ticket-less) ones that are clean and merged, never forcing.
 func cmdWorkplace(args []string, out, errs io.Writer) int {
 	if len(args) == 0 || args[0] != "prune" {
-		return exitUsage
+		return exitcode.Usage
 	}
 	yes := false
 	for _, a := range args[1:] {
@@ -25,7 +26,7 @@ func cmdWorkplace(args []string, out, errs io.Writer) int {
 			yes = true
 		case "--dry-run":
 		default:
-			return exitUsage
+			return exitcode.Usage
 		}
 	}
 	wd, _ := os.Getwd()
@@ -72,7 +73,7 @@ func cmdWorkplace(args []string, out, errs io.Writer) int {
 		fmt.Fprintln(out, "dry run: nothing removed; pass --yes to remove the ones marked remove")
 	}
 	if failed {
-		return exitFailure
+		return exitcode.Failure
 	}
-	return exitOK
+	return exitcode.OK
 }

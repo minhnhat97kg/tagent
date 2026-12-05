@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"tagent/internal/exitcode"
 	"testing"
 
 	"tagent/internal/tmux"
@@ -30,8 +31,8 @@ func TestRunHookValidEventReachesDispatch(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := run([]string{"hook", "claude", "session-start"}, &out, &errOut)
 
-	if code != exitOK {
-		t.Fatalf("exit code = %d, want %d", code, exitOK)
+	if code != exitcode.OK {
+		t.Fatalf("exit code = %d, want %d", code, exitcode.OK)
 	}
 	if len(fake.Calls()) == 0 {
 		t.Fatal("a valid event must reach hook.Dispatch and call at least one tmux command — wiring is broken")
@@ -52,8 +53,8 @@ func TestRunHookUnknownAgentDoesNotCallTmux(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := run([]string{"hook", "bogus-agent", "session-start"}, &out, &errOut)
 
-	if code != exitOK {
-		t.Fatalf("exit code = %d, want %d", code, exitOK)
+	if code != exitcode.OK {
+		t.Fatalf("exit code = %d, want %d", code, exitcode.OK)
 	}
 	if len(fake.Calls()) != 0 {
 		t.Fatalf("an unknown agent must not call tmux, got %v", fake.Calls())

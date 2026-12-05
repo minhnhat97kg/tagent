@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"strings"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 	"testing"
 
 	"tagent/internal/tasks"
@@ -26,7 +28,7 @@ func TestChatReusesBoundPane(t *testing.T) {
 	fake.Set("%3|"+key+"|claude|idle|"+dir+"\n", "list-panes", "-a", "-F",
 		"#{pane_id}|#{q:@pane_ticket}|#{q:@pane_agent}|#{q:@pane_status}|#{q:pane_current_path}")
 	var out, stderr bytes.Buffer
-	if code := cmdChat([]string{"--dir", dir, "--agent", "claude", ticket.ID}, &out, &stderr); code != exitOK {
+	if code := cmdChat([]string{"--dir", dir, "--agent", "claude", ticket.ID}, &out, &stderr); code != exitcode.OK {
 		t.Fatal(code, stderr.String())
 	}
 	if strings.TrimSpace(out.String()) != "%3" {
@@ -54,7 +56,7 @@ func TestTaskFromChatPaneIsBoundToItsTicket(t *testing.T) {
 	fake.Set(tasks.TicketScope(dir, mine.ID), "show", "-t", "%9", "-pv", tmux.PaneTicket)
 
 	var out, stderr bytes.Buffer
-	if code := cmdTask([]string{"comment", other.ID, "should not land"}, &out, &stderr); code != exitFailure {
+	if code := taskcli.Cmd([]string{"comment", other.ID, "should not land"}, &out, &stderr); code != exitcode.Failure {
 		t.Fatalf("other ticket accepted: %d %s", code, out.String())
 	}
 	if got, _ := tasks.Get(scope, other.ID); len(got.Comments) != 0 {
@@ -65,16 +67,16 @@ func TestTaskFromChatPaneIsBoundToItsTicket(t *testing.T) {
 	}
 	out.Reset()
 	stderr.Reset()
-	if code := cmdTask([]string{"comment", mine.ID, "mine"}, &out, &stderr); code != exitOK {
+	if code := taskcli.Cmd([]string{"comment", mine.ID, "mine"}, &out, &stderr); code != exitcode.OK {
 		t.Fatalf("own ticket refused: %d %s", code, stderr.String())
 	}
 	if got, _ := tasks.Get(scope, mine.ID); len(got.Comments) != 1 || got.Comments[0].Body != "mine" {
 		t.Fatalf("comment missing: %+v", got)
 	}
-	if code := cmdTask([]string{"add", "new ticket"}, &out, &stderr); code != exitFailure {
+	if code := taskcli.Cmd([]string{"add", "new ticket"}, &out, &stderr); code != exitcode.Failure {
 		t.Fatal("a chat pane could create a ticket")
 	}
-	if code := cmdTask([]string{"ls"}, &out, &stderr); code != exitOK {
+	if code := taskcli.Cmd([]string{"ls"}, &out, &stderr); code != exitcode.OK {
 		t.Fatal("read-only listing refused")
 	}
 }

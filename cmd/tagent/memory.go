@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"tagent/internal/exitcode"
 	"time"
 
 	"tagent/internal/memgraph"
@@ -93,7 +94,7 @@ func cmdMemory(args []string, stdout, stderr io.Writer) int {
 func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, memoryUsage)
-		return exitUsage
+		return exitcode.Usage
 	}
 	sub, rest := args[0], args[1:]
 	fs := flag.NewFlagSet("memory "+sub, flag.ContinueOnError)
@@ -120,7 +121,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 	var pos []string
 	for {
 		if err := fs.Parse(rest); err != nil {
-			return exitUsage
+			return exitcode.Usage
 		}
 		if fs.NArg() == 0 {
 			break
@@ -131,7 +132,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 
 	if *scope != "" && *scope != memgraph.ScopeRepo && *scope != memgraph.ScopeShared {
 		fmt.Fprintln(stderr, "memory: --scope must be repo or shared")
-		return exitUsage
+		return exitcode.Usage
 	}
 	wd, _ := os.Getwd()
 	open := func(s string) (*memgraph.Graph, error) {
@@ -144,7 +145,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "memory:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	need := func(n int) bool {
 		if len(pos) < n {
@@ -158,7 +159,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 	case "search":
 		if len(pos) == 0 {
 			fmt.Fprintln(stderr, memoryUsage)
-			return exitUsage
+			return exitcode.Usage
 		}
 		scopes := []string{memgraph.ScopeRepo, memgraph.ScopeShared}
 		if *scope != "" {
@@ -182,7 +183,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		return memJSON(stdout, hits)
 	case "show":
 		if !need(1) {
-			return exitUsage
+			return exitcode.Usage
 		}
 		g, err := open(*scope)
 		if err != nil {
@@ -195,7 +196,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		return memJSON(stdout, h)
 	case "related":
 		if !need(1) {
-			return exitUsage
+			return exitcode.Usage
 		}
 		g, err := open(*scope)
 		if err != nil {
@@ -219,7 +220,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		return memJSON(stdout, out)
 	case "add-link":
 		if !need(3) {
-			return exitUsage
+			return exitcode.Usage
 		}
 		g, err := open(*scope)
 		if err != nil {
@@ -232,7 +233,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		return memJSON(stdout, out)
 	case "edit-node":
 		if !need(1) {
-			return exitUsage
+			return exitcode.Usage
 		}
 		g, err := open(*scope)
 		if err != nil {
@@ -262,7 +263,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		return memJSON(stdout, out)
 	case "edit-link":
 		if !need(1) {
-			return exitUsage
+			return exitcode.Usage
 		}
 		g, err := open(*scope)
 		if err != nil {
@@ -275,7 +276,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		return memJSON(stdout, out)
 	case "rm-node", "rm-link":
 		if !need(1) {
-			return exitUsage
+			return exitcode.Usage
 		}
 		g, err := open(*scope)
 		if err != nil {
@@ -290,7 +291,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 		fmt.Fprintln(stdout, "deleted", pos[0])
-		return exitOK
+		return exitcode.OK
 	case "check":
 		scopes := []string{memgraph.ScopeRepo, memgraph.ScopeShared}
 		if *scope != "" {
@@ -312,7 +313,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 	case "recall":
 		if strings.TrimSpace(strings.Join(pos, " ")) == "" {
 			fmt.Fprintln(stderr, memoryUsage)
-			return exitUsage
+			return exitcode.Usage
 		}
 		n := *limit
 		if n == 0 {
@@ -320,12 +321,12 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		}
 		if n < 0 || *minRatio < 0 || *minRatio > 1 || *maxChars < 0 {
 			fmt.Fprintln(stderr, "memory: --limit must be positive, --min-ratio 0-1, --max-chars not negative")
-			return exitUsage
+			return exitcode.Usage
 		}
 		sinceT, err := parseSince(*since, time.Now())
 		if err != nil {
 			fmt.Fprintln(stderr, "memory:", err)
-			return exitUsage
+			return exitcode.Usage
 		}
 		st, err := openRecall(wd, false)
 		if err != nil {
@@ -353,7 +354,7 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 	case "capture":
 		if *source == "" {
 			fmt.Fprintln(stderr, "memory: capture needs --source")
-			return exitUsage
+			return exitcode.Usage
 		}
 		body := *text
 		if !set["text"] {
@@ -379,27 +380,27 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		switch {
 		case errors.Is(err, ummem.ErrInvalid):
 			fmt.Fprintln(stderr, "memory:", err)
-			return exitUsage
+			return exitcode.Usage
 		case errors.Is(err, ummem.ErrConflict), errors.Is(err, ummem.ErrTombstoned):
 			fmt.Fprintln(stderr, "memory:", err)
-			return exitFailure
+			return exitcode.Failure
 		case err != nil:
 			return fail(err)
 		}
 		fmt.Fprintln(stdout, id)
-		return exitOK
+		return exitcode.OK
 	case "forget":
 		if actor != "user" {
 			fmt.Fprintf(stderr, "memory: %s cannot forget; only the user can\n", actor)
-			return exitFailure
+			return exitcode.Failure
 		}
 		if !need(1) {
-			return exitUsage
+			return exitcode.Usage
 		}
 		id, err := strconv.ParseInt(pos[0], 10, 64)
 		if err != nil {
 			fmt.Fprintln(stderr, "memory: trace id must be a number")
-			return exitUsage
+			return exitcode.Usage
 		}
 		st, err := openRecall(wd, false)
 		if err != nil {
@@ -407,21 +408,21 @@ func runMemory(args []string, actor string, stdout, stderr io.Writer) int {
 		}
 		if st == nil {
 			fmt.Fprintf(stderr, "memory: trace %d not found\n", id)
-			return exitFailure
+			return exitcode.Failure
 		}
 		defer st.Close()
 		if err := st.Tombstone(context.Background(), id); err != nil {
 			if errors.Is(err, ummem.ErrNotFound) {
 				fmt.Fprintf(stderr, "memory: trace %d not found\n", id)
-				return exitFailure
+				return exitcode.Failure
 			}
 			return fail(err)
 		}
 		fmt.Fprintln(stdout, "forgot", id)
-		return exitOK
+		return exitcode.OK
 	}
 	fmt.Fprintln(stderr, memoryUsage)
-	return exitUsage
+	return exitcode.Usage
 }
 
 func splitTags(s string) []string {
@@ -438,7 +439,7 @@ func memJSON(w io.Writer, v any) int {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(v); err != nil {
-		return exitFailure
+		return exitcode.Failure
 	}
-	return exitOK
+	return exitcode.OK
 }

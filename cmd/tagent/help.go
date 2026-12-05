@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"tagent/internal/exitcode"
 	"tagent/internal/roles"
 )
 
@@ -97,5 +98,5 @@ func cmdHelp(stdout io.Writer) int {
 			fmt.Fprintf(stdout, "  %s\n", name)
 		}
 	}
-	return exitOK
+	return exitcode.OK
 }

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 	"tagent/internal/tasks"
 	"testing"
 )
@@ -19,12 +21,12 @@ func TestTaskAttachmentsCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, stderr bytes.Buffer
-	if code := cmdTask([]string{"attachments"}, &out, &stderr); code != exitUsage {
+	if code := taskcli.Cmd([]string{"attachments"}, &out, &stderr); code != exitcode.Usage {
 		t.Fatal(code)
 	}
 	out.Reset()
 	stderr.Reset()
-	if code := cmdTask([]string{"attachments", task.ID}, &out, &stderr); code != exitOK || out.Len() != 0 {
+	if code := taskcli.Cmd([]string{"attachments", task.ID}, &out, &stderr); code != exitcode.OK || out.Len() != 0 {
 		t.Fatal(code, out.String(), stderr.String())
 	}
 	p := filepath.Join(dir, "ci.log")
@@ -32,10 +34,10 @@ func TestTaskAttachmentsCommand(t *testing.T) {
 	if err = tasks.Comment(tasks.Scope(dir), task.ID, "ci", "", []string{p}); err != nil {
 		t.Fatal(err)
 	}
-	if code := cmdTask([]string{"attachments", task.ID}, &out, &stderr); code != exitOK || !strings.Contains(out.String(), "ci.log") || !strings.Contains(out.String(), "6 bytes") {
+	if code := taskcli.Cmd([]string{"attachments", task.ID}, &out, &stderr); code != exitcode.OK || !strings.Contains(out.String(), "ci.log") || !strings.Contains(out.String(), "6 bytes") {
 		t.Fatal(code, out.String(), stderr.String())
 	}
-	if code := cmdTask([]string{"attachments", "../escape"}, &out, &stderr); code == exitOK {
+	if code := taskcli.Cmd([]string{"attachments", "../escape"}, &out, &stderr); code == exitcode.OK {
 		t.Fatal("invalid id")
 	}
 }

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"strings"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 	"testing"
 
 	"tagent/internal/tasks"
@@ -20,10 +22,10 @@ func TestPurgeYesRefusedFromAgentPane(t *testing.T) {
 	defer tmux.SetRunner(fake)()
 	fake.Set("pi", "show", "-t", "%9", "-pv", tmux.PaneAgent)
 	var out, stderr bytes.Buffer
-	if code := cmdTask([]string{"purge", "--closed", "--yes"}, &out, &stderr); code != exitFailure || !strings.Contains(stderr.String(), "human pane") {
+	if code := taskcli.Cmd([]string{"purge", "--closed", "--yes"}, &out, &stderr); code != exitcode.Failure || !strings.Contains(stderr.String(), "human pane") {
 		t.Fatalf("code %d: %s", code, stderr.String())
 	}
-	if code := cmdTask([]string{"purge", "--closed"}, &out, &stderr); code != exitOK {
+	if code := taskcli.Cmd([]string{"purge", "--closed"}, &out, &stderr); code != exitcode.OK {
 		t.Fatalf("dry run refused: %s", stderr.String())
 	}
 }
@@ -39,7 +41,7 @@ func TestCloseCommandClosesTicket(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, stderr bytes.Buffer
-	if code := cmdTask([]string{"close", ticket.ID, "dropped"}, &out, &stderr); code != exitOK {
+	if code := taskcli.Cmd([]string{"close", ticket.ID, "dropped"}, &out, &stderr); code != exitcode.OK {
 		t.Fatalf("close: %s", stderr.String())
 	}
 	if got, _ := tasks.Get(tasks.Scope(dir), ticket.ID); got.Status != "closed" {
@@ -62,14 +64,14 @@ func TestPurgeCLIOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, stderr bytes.Buffer
-	if code := cmdTask([]string{"purge", "--closed"}, &out, &stderr); code != exitOK {
+	if code := taskcli.Cmd([]string{"purge", "--closed"}, &out, &stderr); code != exitcode.OK {
 		t.Fatal(stderr.String())
 	}
 	if got := out.String(); !strings.Contains(got, "remove #"+ticket.ID+" Drop me\n") || !strings.Contains(got, "nothing removed") {
 		t.Fatalf("dry run output: %q", got)
 	}
 	out.Reset()
-	if code := cmdTask([]string{"purge", "--closed", "--yes"}, &out, &stderr); code != exitOK {
+	if code := taskcli.Cmd([]string{"purge", "--closed", "--yes"}, &out, &stderr); code != exitcode.OK {
 		t.Fatal(stderr.String())
 	}
 	if got := out.String(); !strings.Contains(got, "removed #"+ticket.ID+" Drop me\n") {
@@ -98,7 +100,7 @@ func TestStartRefusesClosedTicket(t *testing.T) {
 	fake := tmux.NewFake()
 	defer tmux.SetRunner(fake)()
 	var out, stderr bytes.Buffer
-	if code := cmdTask([]string{"start", ticket.ID, "%7"}, &out, &stderr); code != exitFailure || !strings.Contains(stderr.String(), "is closed") {
+	if code := taskcli.Cmd([]string{"start", ticket.ID, "%7"}, &out, &stderr); code != exitcode.Failure || !strings.Contains(stderr.String(), "is closed") {
 		t.Fatalf("code %d: %s", code, stderr.String())
 	}
 	if got, _ := tasks.Get(scope, ticket.ID); got.Status != "closed" {

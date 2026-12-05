@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"tagent/internal/exitcode"
 
 	"tagent/internal/skillsrc"
 	"tagent/internal/tasks"
@@ -18,31 +19,31 @@ const skillUsage = `usage: tagent skill list
 func cmdSkill(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, skillUsage)
-		return exitUsage
+		return exitcode.Usage
 	}
 	wd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(stderr, "skill:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	env := skillsrc.Default(tasks.MainRoot(wd))
 	switch {
 	case args[0] == "list" && len(args) == 1:
 		entries, warnings := env.List()
 		fmt.Fprint(stdout, skillsrc.Lines(entries, warnings))
-		return exitOK
+		return exitcode.OK
 	case args[0] == "search" && len(args) > 1:
 		fmt.Fprint(stdout, skillsrc.Lines(env.Search(strings.Join(args[1:], " ")), nil))
-		return exitOK
+		return exitcode.OK
 	case args[0] == "show" && len(args) == 2:
 		text, err := env.Show(args[1])
 		if err != nil {
 			fmt.Fprintln(stderr, "skill:", err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		fmt.Fprint(stdout, text)
-		return exitOK
+		return exitcode.OK
 	}
 	fmt.Fprintln(stderr, skillUsage)
-	return exitUsage
+	return exitcode.Usage
 }

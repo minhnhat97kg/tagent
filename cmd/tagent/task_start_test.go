@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 	"tagent/internal/tasks"
 	"testing"
 )
@@ -25,7 +27,7 @@ func TestTaskStartWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errs bytes.Buffer
-	if code := cmdTask([]string{"start", ticket.ID, "sample"}, &out, &errs); code != exitOK {
+	if code := taskcli.Cmd([]string{"start", ticket.ID, "sample"}, &out, &errs); code != exitcode.OK {
 		t.Fatal(errs.String())
 	}
 	got, _ := tasks.Get(scope, ticket.ID)

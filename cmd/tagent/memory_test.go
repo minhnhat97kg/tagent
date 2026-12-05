@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"tagent/internal/exitcode"
 	"testing"
 	"time"
 )
@@ -25,10 +26,10 @@ func memoryTestRepo(t *testing.T) {
 func TestMemoryUsage(t *testing.T) {
 	memoryTestRepo(t)
 	var out, errb bytes.Buffer
-	if code := cmdMemory(nil, &out, &errb); code != exitUsage {
+	if code := cmdMemory(nil, &out, &errb); code != exitcode.Usage {
 		t.Fatalf("no subcommand: exit %d", code)
 	}
-	if code := cmdMemory([]string{"bogus"}, &out, &errb); code != exitUsage {
+	if code := cmdMemory([]string{"bogus"}, &out, &errb); code != exitcode.Usage {
 		t.Fatalf("unknown subcommand: exit %d", code)
 	}
 }
@@ -36,7 +37,7 @@ func TestMemoryUsage(t *testing.T) {
 func TestMemoryBadScope(t *testing.T) {
 	memoryTestRepo(t)
 	var out, errb bytes.Buffer
-	if code := cmdMemory([]string{"check", "--scope=both"}, &out, &errb); code != exitUsage {
+	if code := cmdMemory([]string{"check", "--scope=both"}, &out, &errb); code != exitcode.Usage {
 		t.Fatalf("bad scope: exit %d", code)
 	}
 }
@@ -44,7 +45,7 @@ func TestMemoryBadScope(t *testing.T) {
 func TestMemoryAgentCannotDeleteViaCLI(t *testing.T) {
 	memoryTestRepo(t)
 	var out, errb bytes.Buffer
-	if code := runMemory([]string{"add-node", "--label=a", "--kind=text", "--content=b"}, "pm", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"add-node", "--label=a", "--kind=text", "--content=b"}, "pm", &out, &errb); code != exitcode.OK {
 		t.Fatalf("add: %d %s", code, errb.String())
 	}
 	var n struct {
@@ -54,10 +55,10 @@ func TestMemoryAgentCannotDeleteViaCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if code := runMemory([]string{"rm-node", n.ID}, "pm", &out, &errb); code == exitOK {
+	if code := runMemory([]string{"rm-node", n.ID}, "pm", &out, &errb); code == exitcode.OK {
 		t.Fatal("agent rm-node succeeded")
 	}
-	if code := runMemory([]string{"rm-node", n.ID}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"rm-node", n.ID}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("user rm-node failed: %s", errb.String())
 	}
 }
@@ -65,7 +66,7 @@ func TestMemoryAgentCannotDeleteViaCLI(t *testing.T) {
 func TestMemorySearchNoGraphIsEmpty(t *testing.T) {
 	memoryTestRepo(t)
 	var out, errb bytes.Buffer
-	if code := runMemory([]string{"search", "anything"}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"search", "anything"}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	if strings.TrimSpace(out.String()) != "null" {
@@ -122,7 +123,7 @@ func recallHits(t *testing.T, out string) []recallHit {
 func TestRecallCaptureRedactForget(t *testing.T) {
 	memoryTestRepo(t)
 	var out, errb bytes.Buffer
-	if code := runMemory([]string{"recall", "deploy"}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"recall", "deploy"}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("recall before any capture: exit %d: %s", code, errb.String())
 	}
 	if strings.TrimSpace(out.String()) != "[]" {
@@ -135,7 +136,7 @@ func TestRecallCaptureRedactForget(t *testing.T) {
 	capture := []string{"capture", "--source=chat", "--session=s1", "--role=user",
 		"--text=deploy to staging with key sk-abcdefghijklmnopqrstuvwx1234 today"}
 	out.Reset()
-	if code := runMemory(capture, "user", &out, &errb); code != exitOK {
+	if code := runMemory(capture, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("capture: exit %d: %s", code, errb.String())
 	}
 	id := strings.TrimSpace(out.String())
@@ -144,7 +145,7 @@ func TestRecallCaptureRedactForget(t *testing.T) {
 	}
 
 	out.Reset()
-	if code := runMemory([]string{"recall", "deploy", "staging"}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"recall", "deploy", "staging"}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("recall: exit %d: %s", code, errb.String())
 	}
 	hits := recallHits(t, out.String())
@@ -159,14 +160,14 @@ func TestRecallCaptureRedactForget(t *testing.T) {
 	}
 
 	out.Reset()
-	if code := runMemory([]string{"forget", id}, "pm", &out, &errb); code == exitOK {
+	if code := runMemory([]string{"forget", id}, "pm", &out, &errb); code == exitcode.OK {
 		t.Fatal("agent forget succeeded")
 	}
-	if code := runMemory([]string{"forget", id}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"forget", id}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("user forget: exit %d: %s", code, errb.String())
 	}
 	out.Reset()
-	if code := runMemory([]string{"recall", "deploy"}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"recall", "deploy"}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("recall after forget: exit %d", code)
 	}
 	if strings.TrimSpace(out.String()) != "[]" {
@@ -182,30 +183,30 @@ func TestCaptureErrorsAndIdempotency(t *testing.T) {
 		errb.Reset()
 		return runMemory(append([]string{"capture"}, args...), "user", &out, &errb)
 	}
-	if code := run("--text=hello"); code != exitUsage {
+	if code := run("--text=hello"); code != exitcode.Usage {
 		t.Fatalf("missing --source: exit %d", code)
 	}
-	if code := run("--source=chat", "--text=   "); code != exitUsage {
+	if code := run("--source=chat", "--text=   "); code != exitcode.Usage {
 		t.Fatalf("blank text: exit %d", code)
 	}
-	if code := run("--source=chat", "--external-id=t1", "--text=first version"); code != exitOK {
+	if code := run("--source=chat", "--external-id=t1", "--text=first version"); code != exitcode.OK {
 		t.Fatalf("first capture: exit %d: %s", code, errb.String())
 	}
 	first := strings.TrimSpace(out.String())
-	if code := run("--source=chat", "--external-id=t1", "--text=first version"); code != exitOK || strings.TrimSpace(out.String()) != first {
+	if code := run("--source=chat", "--external-id=t1", "--text=first version"); code != exitcode.OK || strings.TrimSpace(out.String()) != first {
 		t.Fatalf("same key and content should return the same id: exit %d, %q", code, out.String())
 	}
-	if code := run("--source=chat", "--external-id=t1", "--text=edited"); code != exitFailure {
+	if code := run("--source=chat", "--external-id=t1", "--text=edited"); code != exitcode.Failure {
 		t.Fatalf("conflicting content: exit %d", code)
 	}
 	out.Reset()
-	if code := runMemory([]string{"forget", first}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"forget", first}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("forget: exit %d", code)
 	}
-	if code := run("--source=chat", "--external-id=t1", "--text=first version"); code != exitFailure {
+	if code := run("--source=chat", "--external-id=t1", "--text=first version"); code != exitcode.Failure {
 		t.Fatalf("tombstoned key recaptured: exit %d", code)
 	}
-	if code := runMemory([]string{"forget", "999999"}, "user", &out, &errb); code != exitFailure {
+	if code := runMemory([]string{"forget", "999999"}, "user", &out, &errb); code != exitcode.Failure {
 		t.Fatalf("forget unknown trace: exit %d", code)
 	}
 }
@@ -216,11 +217,11 @@ func TestCaptureReadsStdin(t *testing.T) {
 	memoryIn = strings.NewReader("standup notes about flaky tests")
 	t.Cleanup(func() { memoryIn = old })
 	var out, errb bytes.Buffer
-	if code := runMemory([]string{"capture", "--source=tool"}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"capture", "--source=tool"}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("stdin capture: exit %d: %s", code, errb.String())
 	}
 	out.Reset()
-	if code := runMemory([]string{"recall", "flaky"}, "user", &out, &errb); code != exitOK {
+	if code := runMemory([]string{"recall", "flaky"}, "user", &out, &errb); code != exitcode.OK {
 		t.Fatalf("recall: exit %d", code)
 	}
 	if hits := recallHits(t, out.String()); len(hits) != 1 {
@@ -231,13 +232,13 @@ func TestCaptureReadsStdin(t *testing.T) {
 func TestRecallArgs(t *testing.T) {
 	memoryTestRepo(t)
 	var out, errb bytes.Buffer
-	if code := runMemory([]string{"recall"}, "user", &out, &errb); code != exitUsage {
+	if code := runMemory([]string{"recall"}, "user", &out, &errb); code != exitcode.Usage {
 		t.Fatalf("no words: exit %d", code)
 	}
-	if code := runMemory([]string{"recall", "x", "--min-ratio=2"}, "user", &out, &errb); code != exitUsage {
+	if code := runMemory([]string{"recall", "x", "--min-ratio=2"}, "user", &out, &errb); code != exitcode.Usage {
 		t.Fatalf("bad min-ratio: exit %d", code)
 	}
-	if code := runMemory([]string{"recall", "x", "--since=soon"}, "user", &out, &errb); code != exitUsage {
+	if code := runMemory([]string{"recall", "x", "--since=soon"}, "user", &out, &errb); code != exitcode.Usage {
 		t.Fatalf("bad since: exit %d", code)
 	}
 }

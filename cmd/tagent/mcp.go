@@ -2,8 +2,7 @@ package main
 
 // `tagent mcp`: a stdio MCP server with typed ticket and pane tools for harnesses
 // and small models. The protocol and the skill and memory tools live in
-// internal/mcpserve; the ticket and pane tools stay here until task.go and
-// pane.go move. Nothing shells out.
+// internal/mcpserve; the ticket and pane tools stay here until pane.go moves. Nothing shells out.
 
 import (
 	"errors"
@@ -11,6 +10,8 @@ import (
 	"io"
 	"os"
 	"strings"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 
 	"tagent/internal/mcpserve"
 	"tagent/internal/tasks"
@@ -20,9 +21,9 @@ func cmdMCP(stdout, stderr io.Writer) int {
 	wd, _ := os.Getwd()
 	if err := mcpserve.Serve(os.Stdin, stdout, wd, mcpTools()); err != nil {
 		fmt.Fprintln(stderr, "mcp:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 func mcpTools() []mcpserve.Tool {
@@ -41,7 +42,7 @@ func taskMCPTools() []mcpserve.Tool {
 				if err != nil {
 					return "", err
 				}
-				return briefView(scope, t)
+				return taskcli.BriefView(scope, t)
 			},
 		},
 		{
@@ -63,7 +64,7 @@ func taskMCPTools() []mcpserve.Tool {
 				if err := tasks.Move(scope, id, to, mcpserve.ArgStr(a, "comment"), tasks.MutationOptions{Outputs: outputs}); err != nil {
 					return "", err
 				}
-				if err := dispatchEntry(wd, scope, id, to); err != nil {
+				if err := taskcli.DispatchEntry(wd, scope, id, to); err != nil {
 					return "", err
 				}
 				return fmt.Sprintf("Ticket %s moved to %s.", id, to), nil

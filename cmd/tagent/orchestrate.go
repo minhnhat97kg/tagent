@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"tagent/internal/agentcli"
+	"tagent/internal/exitcode"
 	"text/tabwriter"
 	"time"
 
@@ -30,12 +32,12 @@ func cmdFanout(args []string, stdout, stderr io.Writer) int {
 	wait := fs.Bool("wait", false, "wait for all, then print the comparison")
 	timeout := fs.Duration("timeout", 30*time.Minute, "with --wait: give up after")
 	if err := fs.Parse(args); err != nil {
-		return exitUsage
+		return exitcode.Usage
 	}
 	prompt := strings.Join(fs.Args(), " ")
 	if prompt == "" || *n < 1 {
 		fmt.Fprintln(stderr, `usage: tagent fanout [-n 3] [--name try] [--role r] [--wait] "prompt"`)
-		return exitUsage
+		return exitcode.Usage
 	}
 	var panes []string
 	for i := 1; i <= *n; i++ {
@@ -43,7 +45,7 @@ func cmdFanout(args []string, stdout, stderr io.Writer) int {
 		pane, warn, err := spawn.Agent(spawn.Opts{Name: name, Agent: *agent, Role: *role, Worktree: true, Wait: true})
 		if err != nil {
 			fmt.Fprintf(stderr, "fanout: %s: %v\n", name, err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		if warn != "" {
 			fmt.Fprintf(stderr, "fanout: %s\n", warn)
@@ -56,13 +58,13 @@ func cmdFanout(args []string, stdout, stderr io.Writer) int {
 	}
 	if !*wait {
 		fmt.Fprintf(stdout, "running; compare with: tagent compare %s\n", *base)
-		return exitOK
+		return exitcode.OK
 	}
 	deadline := time.Now().Add(*timeout)
 	for _, p := range panes {
 		if st := waitStopped(p, time.Until(deadline)); st == "" {
 			fmt.Fprintf(stderr, "fanout: timed out waiting for %s\n", p)
-			return exitTimeout
+			return exitcode.Timeout
 		}
 	}
 	return cmdCompare([]string{*base}, stdout, stderr)
@@ -73,18 +75,18 @@ func cmdFanout(args []string, stdout, stderr io.Writer) int {
 func cmdCompare(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "usage: tagent compare <name-prefix>")
-		return exitUsage
+		return exitcode.Usage
 	}
 	wd, _ := os.Getwd()
 	repo, _, _, err := workplace.Paths(wd, "x")
 	if err != nil {
 		fmt.Fprintln(stderr, "compare:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	dirs, _ := filepath.Glob(filepath.Join(repo, workplace.Dir, args[0]+"-*"))
 	if len(dirs) == 0 {
 		fmt.Fprintf(stderr, "compare: no worktrees %s-* in %s\n", args[0], repo)
-		return exitFailure
+		return exitcode.Failure
 	}
 	head, _ := spawn.Git(repo, "rev-parse", "HEAD")
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -93,7 +95,7 @@ func cmdCompare(args []string, stdout, stderr io.Writer) int {
 		name := filepath.Base(d)
 		status := "closed"
 		if pane := tmux.ResolvePane(name); pane != name {
-			status = displayStatus(tmux.ParsePaneStatus(tmux.GetPaneOptionValue(pane, tmux.PaneStatusOpt)), tmux.GetPaneOptionValue(pane, tmux.PaneUnseen) == "1")
+			status = agentcli.DisplayStatus(tmux.ParsePaneStatus(tmux.GetPaneOptionValue(pane, tmux.PaneStatusOpt)), tmux.GetPaneOptionValue(pane, tmux.PaneUnseen) == "1")
 		}
 		spawn.Git(d, "add", "-N", ".")
 		stat, _ := spawn.Git(d, "diff", "--shortstat", head)
@@ -104,7 +106,7 @@ func cmdCompare(args []string, stdout, stderr io.Writer) int {
 	}
 	w.Flush()
 	fmt.Fprintf(stdout, "\nreview:  tagent diff <attempt>\nkeep:    tagent merge <attempt> --discard\ndrop:    tagent discard <attempt>\n")
-	return exitOK
+	return exitcode.OK
 }
 
 // waitStopped waits until pane has run and stopped (idle/done/error/
@@ -118,10 +120,10 @@ func waitStopped(pane string, timeout time.Duration) tmux.PaneStatus {
 		}
 		st := tmux.ParsePaneStatus(tmux.GetPaneOptionValue(pane, tmux.PaneStatusOpt))
 		sawActive = sawActive || st == tmux.StatusRunning || st == tmux.StatusBackground
-		if waitReached("stopped", st) && (sawActive || time.Since(start) > waitGrace) {
+		if agentcli.WaitReached("stopped", st) && (sawActive || time.Since(start) > agentcli.WaitGrace) {
 			return st
 		}
-		time.Sleep(waitPoll)
+		time.Sleep(agentcli.WaitPoll)
 	}
 	return ""
 }
@@ -138,12 +140,12 @@ func cmdAsk(args []string, stdout, stderr io.Writer) int {
 	wait := fs.Bool("wait", false, "wait until it's done")
 	timeout := fs.Duration("timeout", 30*time.Minute, "with --wait: give up after")
 	if err := fs.Parse(args); err != nil {
-		return exitUsage
+		return exitcode.Usage
 	}
 	task := strings.Join(fs.Args(), " ")
 	if task == "" {
 		fmt.Fprintln(stderr, `usage: tagent ask [--role r] [--wait] "task"`)
-		return exitUsage
+		return exitcode.Usage
 	}
 	wd, _ := os.Getwd()
 	root := wd
@@ -161,7 +163,7 @@ func cmdAsk(args []string, stdout, stderr io.Writer) int {
 		name = spawn.FreeName(base)
 		if pane, warn, err = spawn.Agent(spawn.Opts{Name: name, Role: *role, Agent: *agent, Cwd: wd, Wait: true}); err != nil {
 			fmt.Fprintln(stderr, "ask:", err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		if warn != "" {
 			fmt.Fprintln(stderr, "ask:", warn)
@@ -172,9 +174,9 @@ func cmdAsk(args []string, stdout, stderr io.Writer) int {
 	}
 	tmux.TypeLine(pane, task)
 	if *wait {
-		return cmdWait([]string{pane, "--timeout", timeout.String()}, stdout, stderr)
+		return agentcli.Wait([]string{pane, "--timeout", timeout.String()}, stdout, stderr)
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // pickIdle finds an idle agent under root (its cwd in the repo), with role

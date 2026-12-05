@@ -55,7 +55,7 @@ func TestRunStatusPreExistingForwardsThroughGit(t *testing.T) {
 		}
 		events, _ := tasks.ReadEvents(scope, 0)
 		entry := events[len(events)-1]
-		if err := runStatus(board.Action{Dir: repo, ExecDir: repo, Event: entry, Run: "go test ./...", Pass: "done", Fail: "todo"}); err != nil {
+		if err := board.RunStatus(board.Action{Dir: repo, ExecDir: repo, Event: entry, Run: "go test ./...", Pass: "done", Fail: "todo"}); err != nil {
 			t.Fatal(err)
 		}
 		got, _ := tasks.Get(scope, task.ID)

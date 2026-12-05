@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"tagent/internal/board"
+	"tagent/internal/exitcode"
 	"tagent/internal/queue"
 	"tagent/internal/roles"
 	"tagent/internal/tasks"
@@ -182,7 +183,7 @@ func TestRunStatus(t *testing.T) {
 		}
 		events, _ := tasks.ReadEvents(scope, 0)
 		entry := events[len(events)-1]
-		if err := runStatus(board.Action{Dir: dir, Event: entry, Run: script, Pass: "done", Fail: "todo"}); err != nil {
+		if err := board.RunStatus(board.Action{Dir: dir, Event: entry, Run: script, Pass: "done", Fail: "todo"}); err != nil {
 			t.Fatal(err)
 		}
 		got, _ := tasks.Get(scope, task.ID)
@@ -226,17 +227,17 @@ func TestBoardValidate(t *testing.T) {
 		code                int
 	}{
 		{name: "local", local: "statuses: [{id: todo}, {id: done}]"},
-		{name: "malformed", local: "[", code: exitFailure},
-		{name: "unknown field", local: "unknown: true", code: exitFailure},
-		{name: "invalid reference", local: "statuses: [{id: todo, next: [missing]}, {id: done}]", code: exitFailure},
-		{name: "multiple documents", local: "{}\n---\n{}", code: exitFailure},
-		{name: "global invalid", global: "[", code: exitFailure},
+		{name: "malformed", local: "[", code: exitcode.Failure},
+		{name: "unknown field", local: "unknown: true", code: exitcode.Failure},
+		{name: "invalid reference", local: "statuses: [{id: todo, next: [missing]}, {id: done}]", code: exitcode.Failure},
+		{name: "multiple documents", local: "{}\n---\n{}", code: exitcode.Failure},
+		{name: "global invalid", global: "[", code: exitcode.Failure},
 		{name: "local overrides global", local: "{}", global: "["},
 		{name: "global valid", global: "{}"},
 		{name: "defaults"},
-		{name: "directory read", directory: true, code: exitFailure},
-		{name: "extra argument", args: []string{"extra"}, code: exitUsage},
-		{name: "bad flag", args: []string{"--bad"}, code: exitUsage},
+		{name: "directory read", directory: true, code: exitcode.Failure},
+		{name: "extra argument", args: []string{"extra"}, code: exitcode.Usage},
+		{name: "bad flag", args: []string{"--bad"}, code: exitcode.Usage},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -269,7 +270,7 @@ func TestBoardValidate(t *testing.T) {
 			if code != tc.code {
 				t.Fatalf("code %d, want %d: %s", code, tc.code, &stderr)
 			}
-			if code == exitOK {
+			if code == exitcode.OK {
 				lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
 				if lines[len(lines)-1] != "Board configuration valid." || stderr.Len() != 0 {
 					t.Fatalf("stdout=%q stderr=%q", &out, &stderr)
@@ -279,7 +280,7 @@ func TestBoardValidate(t *testing.T) {
 						t.Fatalf("unexpected output line %q", line)
 					}
 				}
-			} else if out.Len() != 0 || (code == exitFailure && !strings.HasPrefix(stderr.String(), "board:")) {
+			} else if out.Len() != 0 || (code == exitcode.Failure && !strings.HasPrefix(stderr.String(), "board:")) {
 				t.Fatalf("stdout=%q stderr=%q", &out, &stderr)
 			}
 			if !reflect.DeepEqual(before, boardValidateSnapshot(t, root)) {
@@ -309,7 +310,7 @@ func TestBoardValidateWorktree(t *testing.T) {
 	}
 	before := boardValidateSnapshot(t, root)
 	var out, stderr bytes.Buffer
-	if code := cmdBoard([]string{"validate", "--dir", linked}, &out, &stderr); code != exitFailure || out.Len() != 0 || !strings.HasPrefix(stderr.String(), "board:") {
+	if code := cmdBoard([]string{"validate", "--dir", linked}, &out, &stderr); code != exitcode.Failure || out.Len() != 0 || !strings.HasPrefix(stderr.String(), "board:") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, &out, &stderr)
 	}
 	if !reflect.DeepEqual(before, boardValidateSnapshot(t, root)) {

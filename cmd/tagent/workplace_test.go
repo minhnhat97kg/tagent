@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"tagent/internal/exitcode"
 	"testing"
 
 	"tagent/internal/spawn"
@@ -80,7 +81,7 @@ func TestWorkplacePrune(t *testing.T) {
 	}
 
 	var out, errs bytes.Buffer
-	if code := cmdWorkplace([]string{"prune"}, &out, &errs); code != exitOK {
+	if code := cmdWorkplace([]string{"prune"}, &out, &errs); code != exitcode.OK {
 		t.Fatalf("dry run code %d: %s", code, errs.String())
 	}
 	for _, id := range []string{merged, missing, half, orphan} {
@@ -101,7 +102,7 @@ func TestWorkplacePrune(t *testing.T) {
 	}
 
 	out.Reset()
-	if code := cmdWorkplace([]string{"prune", "--yes"}, &out, &errs); code != exitOK {
+	if code := cmdWorkplace([]string{"prune", "--yes"}, &out, &errs); code != exitcode.OK {
 		t.Fatalf("prune code %d: %s\n%s", code, errs.String(), out.String())
 	}
 	for _, want := range []string{

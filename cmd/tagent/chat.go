@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"tagent/internal/board"
+	"tagent/internal/exitcode"
 
 	"tagent/internal/queue"
 	"tagent/internal/roles"
@@ -26,7 +28,7 @@ func cmdChat(args []string, stdout, stderr io.Writer) int {
 	clear := fs.Bool("clear", false, "restart the chat: close its pane and send the context again")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
 		fmt.Fprintln(stderr, "usage: tagent chat [--dir DIR] [--agent claude|pi] [--model NAME] [--clear] <ticket>")
-		return exitUsage
+		return exitcode.Usage
 	}
 	id := fs.Arg(0)
 	wd, _ := os.Getwd()
@@ -37,7 +39,7 @@ func cmdChat(args []string, stdout, stderr io.Writer) int {
 	scope := tasks.Scope(root)
 	if _, err := tasks.Get(scope, id); err != nil {
 		fmt.Fprintf(stderr, "chat: no ticket %s in %s: %v\n", id, root, err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	harness := *agent
 	if harness == "" {
@@ -46,20 +48,20 @@ func cmdChat(args []string, stdout, stderr io.Writer) int {
 	if !chatHarness(harness) {
 		if *agent != "" {
 			fmt.Fprintf(stderr, "chat: chat supports claude and pi, not %q\n", *agent)
-			return exitUsage
+			return exitcode.Usage
 		}
 		harness = "claude" // the configured agent cannot render a transcript
 	}
 	context, err := tasks.ContextFor(scope, id)
 	if err != nil {
 		fmt.Fprintln(stderr, "chat:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	key := tasks.TicketScope(root, id)
 	panes, err := tmux.TicketPanes()
 	if err != nil {
 		fmt.Fprintln(stderr, "chat:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	existing := ""
 	for _, p := range panes {
@@ -68,18 +70,18 @@ func cmdChat(args []string, stdout, stderr io.Writer) int {
 		}
 		if !chatHarness(p.Agent) {
 			fmt.Fprintf(stderr, "chat: %s is bound to ticket %s but runs %s; chat needs claude or pi (use --agent with --clear)\n", tmux.PaneLabel(p.PaneID), id, p.Agent)
-			return exitFailure
+			return exitcode.Failure
 		}
 		existing = p.PaneID
 	}
 	if existing != "" && !*clear {
 		fmt.Fprintln(stdout, existing)
-		return exitOK
+		return exitcode.OK
 	}
 	if existing != "" {
 		if _, err := tmux.RunTmuxCapture("kill-pane", "-t", existing); err != nil {
 			fmt.Fprintln(stderr, "chat:", err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		queue.Clear(existing)
 	}
@@ -87,7 +89,7 @@ func cmdChat(args []string, stdout, stderr io.Writer) int {
 	pane, warn, err := spawn.Agent(o)
 	if err != nil {
 		fmt.Fprintln(stderr, "chat:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	fmt.Fprintln(stdout, pane)
 	if warn != "" {
@@ -100,9 +102,9 @@ func cmdChat(args []string, stdout, stderr io.Writer) int {
 		tmux.RunTmuxCapture("kill-pane", "-t", pane)
 		queue.Clear(pane)
 		fmt.Fprintln(stderr, "chat: started", pane, "but the context was not delivered:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 func chatHarness(agent string) bool {
@@ -116,7 +118,7 @@ func sendTicketContext(pane, text string) error {
 		tmux.TypeLine(pane, text)
 		return nil
 	}
-	if err := ensureBoardScraper(); err != nil {
+	if err := board.EnsureScraper(); err != nil {
 		return err
 	}
 	_, _, err := queue.Push(pane, text)

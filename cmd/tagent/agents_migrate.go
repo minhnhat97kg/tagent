@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"tagent/internal/exitcode"
 
 	"tagent/internal/agents"
 	"tagent/internal/tasks"
@@ -18,12 +19,12 @@ func cmdAgentsMigrate(args []string, stdout, stderr io.Writer) int {
 	dir := fs.String("dir", wd, "repository directory")
 	dryRun := fs.Bool("dry-run", false, "print the changes without writing board.yaml")
 	if fs.Parse(args) != nil || fs.NArg() != 0 {
-		return exitUsage
+		return exitcode.Usage
 	}
 	p, err := agents.PlanMigration(*dir)
 	if err != nil {
 		fmt.Fprintln(stderr, "agents migrate:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	for _, s := range p.Skipped {
 		fmt.Fprintln(stdout, "skipped", s)
@@ -56,9 +57,9 @@ func cmdAgentsMigrate(args []string, stdout, stderr io.Writer) int {
 	default:
 		if err := agents.ApplyMigration(*dir, p); err != nil {
 			fmt.Fprintln(stderr, "agents migrate:", err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		fmt.Fprintf(stdout, "wrote %s\n", tasks.BoardConfigPath(*dir))
 	}
-	return exitOK
+	return exitcode.OK
 }

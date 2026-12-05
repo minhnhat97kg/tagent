@@ -5,7 +5,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"tagent/internal/agentcli"
 	"tagent/internal/board"
+	"tagent/internal/exitcode"
 	"tagent/internal/roles"
 	"tagent/internal/tmux"
 	"testing"
@@ -89,8 +91,8 @@ func TestAgentSendIsSignedFromAgentPane(t *testing.T) {
 		waitReceived(t, received, "warm up")
 	}
 	t.Setenv("TMUX_PANE", fePane)
-	if code := cmdSend([]string{"planner", "hello planner"}, os.Stdout, os.Stderr); code != exitOK {
-		t.Fatalf("cmdSend exit %d", code)
+	if code := agentcli.Send([]string{"planner", "hello planner"}, os.Stdout, os.Stderr); code != exitcode.OK {
+		t.Fatalf("agentcli.Send exit %d", code)
 	}
 	got := waitReceived(t, received, "hello planner")
 	if !strings.Contains(got, "[from fe; reply: tagent send fe <text>] hello planner") {

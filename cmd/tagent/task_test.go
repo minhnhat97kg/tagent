@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 	"testing"
 
 	"tagent/internal/sharedctx"
@@ -36,7 +38,7 @@ func TestTaskCommentDiffShowAndBoardInit(t *testing.T) {
 	run := func(args ...string) string {
 		t.Helper()
 		var out, stderr bytes.Buffer
-		if code := cmdTask(args, &out, &stderr); code != exitOK {
+		if code := taskcli.Cmd(args, &out, &stderr); code != exitcode.OK {
 			t.Fatalf("%v: %d %s", args, code, stderr.String())
 		}
 		return out.String()
@@ -68,13 +70,13 @@ func TestTaskCommentDiffShowAndBoardInit(t *testing.T) {
 		t.Fatal(task.Due)
 	}
 	var out, stderr bytes.Buffer
-	if code := cmdBoard([]string{"init", "--dir", dir}, &out, &stderr); code != exitOK {
+	if code := cmdBoard([]string{"init", "--dir", dir}, &out, &stderr); code != exitcode.OK {
 		t.Fatal(stderr.String())
 	}
 	if _, err = tasks.LoadBoardConfig(dir); err != nil {
 		t.Fatal(err)
 	}
-	if code := cmdBoard([]string{"init", "--dir", dir}, &out, &stderr); code != exitFailure {
+	if code := cmdBoard([]string{"init", "--dir", dir}, &out, &stderr); code != exitcode.Failure {
 		t.Fatal("init overwrote config")
 	}
 	run("workflow", id, "feature")
@@ -108,11 +110,11 @@ func TestTaskLsUsage(t *testing.T) {
 	os.MkdirAll(filepath.Dir(state), 0700)
 	os.WriteFile(state, []byte(`{"sessions":{"pi:a":{"key":"pi:a","harness":"pi","agent":"dev-1","pane":"%1","status":"closed","has_usage":true,"usage":{"Total":1234}}}}`), 0600)
 	var out bytes.Buffer
-	if code := cmdTask([]string{"ls", "--usage"}, &out, &bytes.Buffer{}); code != exitOK || !strings.HasSuffix(strings.TrimSpace(out.String()), "\t1234") {
+	if code := taskcli.Cmd([]string{"ls", "--usage"}, &out, &bytes.Buffer{}); code != exitcode.OK || !strings.HasSuffix(strings.TrimSpace(out.String()), "\t1234") {
 		t.Fatalf("ls --usage: %q", out.String())
 	}
 	out.Reset()
-	cmdTask([]string{"show", tk.ID}, &out, &bytes.Buffer{})
+	taskcli.Cmd([]string{"show", tk.ID}, &out, &bytes.Buffer{})
 	if !strings.Contains(out.String(), "Usage: 1234 tokens") {
 		t.Fatalf("show: %q", out.String())
 	}

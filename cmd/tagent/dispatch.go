@@ -5,7 +5,10 @@ import (
 	"io"
 	"os"
 	"slices"
+	"tagent/internal/agentcli"
 	"tagent/internal/configui"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 
 	"tagent/internal/board"
 	"tagent/internal/config"
@@ -23,22 +26,6 @@ import (
 
 // cwdIsWorkspace: a bare tagent adds its folder unless it runs in an auto sidebar pane.
 func cwdIsWorkspace(paneRole string) bool { return paneRole != "sidebar" }
-
-// Exit codes, following the sysexits convention:
-//
-//	0   success
-//	1   runtime failure (tmux error, pane gone, agent waiting)
-//	2   argument error
-//	124 wait timed out (timeout(1) convention)
-//	70  EX_SOFTWARE — known command but not yet implemented
-//	127 command does not exist
-const (
-	exitOK             = 0
-	exitFailure        = 1
-	exitUsage          = 2
-	exitNotImplemented = 70
-	exitUnknownCommand = 127
-)
 
 // notImplemented lists commands that will be added later. Remove entries as
 // they get implemented; TestStubCommandsExit70 keeps this list from being
@@ -69,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdHelp(stdout)
 	case "version", "--version":
 		fmt.Fprintln(stdout, version.Version)
-		return exitOK
+		return exitcode.OK
 	case "set-status":
 		return cmdSetStatus(rest)
 	case "toggle":
@@ -92,15 +79,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// the hook's silent soft-degradation philosophy.
 		return setup.Dispatch(rest, stdout, stderr)
 	case "list":
-		return cmdList(rest, stdout)
+		return agentcli.List(rest, stdout)
 	case "new":
-		return cmdNew(rest, stdout, stderr)
+		return agentcli.New(rest, stdout, stderr)
 	case "handoff":
 		return cmdHandoff(rest, stderr)
 	case "name":
-		return cmdName(rest, stderr)
+		return agentcli.Name(rest, stderr)
 	case "ctx":
-		return cmdCtx(rest, stdout, stderr)
+		return agentcli.Ctx(rest, stdout, stderr)
 	case "workflow":
 		return cmdWorkflow(args[1:], stdout, stderr)
 	case "board":
@@ -110,7 +97,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "workplace":
 		return cmdWorkplace(rest, stdout, stderr)
 	case "task":
-		return cmdTask(rest, stdout, stderr)
+		return taskcli.Cmd(rest, stdout, stderr)
 	case "mcp":
 		return cmdMCP(stdout, stderr)
 	case "library":
@@ -134,11 +121,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "events":
 		return watch.Stream(rest, stdout)
 	case "read":
-		return cmdRead(rest, stdout, stderr)
+		return agentcli.Read(rest, stdout, stderr)
 	case "report":
-		return cmdReport(rest, stdout, stderr)
+		return agentcli.Report(rest, stdout, stderr)
 	case "send":
-		return cmdSend(rest, stdout, stderr)
+		return agentcli.Send(rest, stdout, stderr)
 	case "chat":
 		return cmdChat(rest, stdout, stderr)
 	case "config":
@@ -152,15 +139,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 			def, ok := roles.GetIn(wd, rest[0])
 			if !ok {
 				fmt.Fprintf(stderr, "agents: no agent %q (have: %v)\n", rest[0], roles.NamesIn(wd))
-				return exitFailure
+				return exitcode.Failure
 			}
 			fmt.Fprintln(stdout, def.Instructions)
-			return exitOK
+			return exitcode.OK
 		}
 		for _, n := range roles.NamesIn(wd) {
 			fmt.Fprintln(stdout, n)
 		}
-		return exitOK
+		return exitcode.OK
 	case "checkpoints":
 		return cmdCheckpoints(rest, stdout, stderr)
 	case "undo":
@@ -168,9 +155,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "ask":
 		return cmdAsk(rest, stdout, stderr)
 	case "queue":
-		return cmdQueue(rest, stdout, stderr)
+		return agentcli.Queue(rest, stdout, stderr)
 	case "tokens":
-		return cmdTokens(stdout)
+		return agentcli.Tokens(stdout)
 	case "save":
 		return cmdSave(stdout, stderr)
 	case "restore":
@@ -186,22 +173,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "discard":
 		return cmdDiscard(rest, stdout, stderr)
 	case "answer":
-		return cmdAnswer(rest, stdout, stderr)
+		return agentcli.Answer(rest, stdout, stderr)
 	case "next":
-		return cmdNext(stdout)
+		return agentcli.Next(stdout)
 	case "kill":
-		return cmdKill(rest, stdout, stderr)
+		return agentcli.Kill(rest, stdout, stderr)
 	case "reload":
-		return cmdReload(stdout)
+		return agentcli.Reload(stdout)
 	case "explain":
 		if len(rest) != 1 {
 			fmt.Fprintln(stderr, "usage: tagent explain <pane|name>")
-			return exitUsage
+			return exitcode.Usage
 		}
 		fmt.Fprint(stdout, scrape.Explain(tmux.ResolvePane(rest[0])))
-		return exitOK
+		return exitcode.OK
 	case "wait":
-		return cmdWait(rest, stdout, stderr)
+		return agentcli.Wait(rest, stdout, stderr)
 	case "install":
 		if !slices.Contains(rest, "--list") && !slices.Contains(rest, "--dry-run") {
 			if seeded, err := config.Seed(); err != nil {
@@ -227,9 +214,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	if phase, ok := notImplemented[cmd]; ok {
 		fmt.Fprintf(stderr, "tagent: %s not implemented (%s)\n", cmd, phase)
-		return exitNotImplemented
+		return exitcode.NotImplemented
 	}
 
 	fmt.Fprintf(stderr, "tagent: unknown command %q\n", cmd)
-	return exitUnknownCommand
+	return exitcode.UnknownCommand
 }

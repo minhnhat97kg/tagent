@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"tagent/internal/exitcode"
 	"testing"
 
 	"tagent/internal/spawn"
@@ -153,21 +154,21 @@ func TestSkillCLI(t *testing.T) {
 	wd := t.TempDir()
 	t.Chdir(wd)
 	var out, errb bytes.Buffer
-	if code := cmdSkill([]string{"list"}, &out, &errb); code != exitOK || !strings.Contains(out.String(), "tagent [builtin]") {
+	if code := cmdSkill([]string{"list"}, &out, &errb); code != exitcode.OK || !strings.Contains(out.String(), "tagent [builtin]") {
 		t.Fatalf("list: %d %q %q", code, out.String(), errb.String())
 	}
 	out.Reset()
-	if code := cmdSkill([]string{"show", "tagent"}, &out, &errb); code != exitOK || !strings.HasPrefix(out.String(), "source: builtin") {
+	if code := cmdSkill([]string{"show", "tagent"}, &out, &errb); code != exitcode.OK || !strings.HasPrefix(out.String(), "source: builtin") {
 		t.Fatalf("show: %d %q", code, out.String())
 	}
 	out.Reset()
-	if code := cmdSkill([]string{"search", "pdf"}, &out, &errb); code != exitOK || !strings.Contains(out.String(), "pdf [catalog]") {
+	if code := cmdSkill([]string{"search", "pdf"}, &out, &errb); code != exitcode.OK || !strings.Contains(out.String(), "pdf [catalog]") {
 		t.Fatalf("search: %d %q", code, out.String())
 	}
-	if code := cmdSkill([]string{"show", "nope"}, &out, &errb); code != exitFailure || !strings.Contains(errb.String(), "not found") {
+	if code := cmdSkill([]string{"show", "nope"}, &out, &errb); code != exitcode.Failure || !strings.Contains(errb.String(), "not found") {
 		t.Fatalf("missing: %d %q", code, errb.String())
 	}
-	if code := cmdSkill([]string{"search"}, &out, &errb); code != exitUsage {
+	if code := cmdSkill([]string{"search"}, &out, &errb); code != exitcode.Usage {
 		t.Fatalf("usage: %d", code)
 	}
 }

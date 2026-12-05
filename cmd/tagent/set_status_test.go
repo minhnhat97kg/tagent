@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"tagent/internal/exitcode"
 	"testing"
 
 	"tagent/internal/tmux"
@@ -35,8 +36,8 @@ func TestCmdSetStatusWithoutTmuxPaneDoesNotCallTmux(t *testing.T) {
 	fake := tmux.NewFake()
 	defer tmux.SetRunner(fake)()
 
-	if code := cmdSetStatus([]string{"running"}); code != exitOK {
-		t.Fatalf("exit code = %d, want %d", code, exitOK)
+	if code := cmdSetStatus([]string{"running"}); code != exitcode.OK {
+		t.Fatalf("exit code = %d, want %d", code, exitcode.OK)
 	}
 	if len(fake.Calls()) != 0 {
 		t.Fatalf("missing TMUX_PANE must not call tmux, got %v", fake.Calls())
@@ -49,8 +50,8 @@ func TestCmdSetStatusWithoutArgsDoesNotCallTmux(t *testing.T) {
 	fake := tmux.NewFake()
 	defer tmux.SetRunner(fake)()
 
-	if code := cmdSetStatus(nil); code != exitOK {
-		t.Fatalf("exit code = %d, want %d", code, exitOK)
+	if code := cmdSetStatus(nil); code != exitcode.OK {
+		t.Fatalf("exit code = %d, want %d", code, exitcode.OK)
 	}
 	if len(fake.Calls()) != 0 {
 		t.Fatalf("missing arguments must not call tmux, got %v", fake.Calls())
@@ -63,8 +64,8 @@ func TestCmdSetStatusTargetsCorrectTmuxPane(t *testing.T) {
 	fake := tmux.NewFake()
 	defer tmux.SetRunner(fake)()
 
-	if code := cmdSetStatus([]string{"background"}); code != exitOK {
-		t.Fatalf("exit code = %d, want %d", code, exitOK)
+	if code := cmdSetStatus([]string{"background"}); code != exitcode.OK {
+		t.Fatalf("exit code = %d, want %d", code, exitcode.OK)
 	}
 	if !hasSetPaneOptionCall(fake, "%7", tmux.PaneStatusOpt, "background") {
 		t.Fatalf("did not see the set @pane_status=background command on %%7 in %v", fake.Calls())
@@ -81,8 +82,8 @@ func TestRunSetStatusForwardsStatusArg(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := run([]string{"set-status", "error"}, &out, &errOut)
 
-	if code != exitOK {
-		t.Fatalf("exit code = %d, want %d", code, exitOK)
+	if code != exitcode.OK {
+		t.Fatalf("exit code = %d, want %d", code, exitcode.OK)
 	}
 	if !hasSetPaneOptionCall(fake, "%9", tmux.PaneStatusOpt, "error") {
 		t.Fatalf("did not see the set @pane_status=error command on %%9 in %v", fake.Calls())

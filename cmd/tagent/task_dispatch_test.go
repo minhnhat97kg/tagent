@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"tagent/internal/exitcode"
+	"tagent/internal/taskcli"
 	"tagent/internal/tasks"
 	"testing"
 )
@@ -24,7 +26,7 @@ func TestTaskDispatchVisibility(t *testing.T) {
 		if flag != "" {
 			args = append(args, flag)
 		}
-		if code := cmdTask(args, &out, &stderr); code != exitOK || strings.Contains(out.String(), "Dispatch:") {
+		if code := taskcli.Cmd(args, &out, &stderr); code != exitcode.OK || strings.Contains(out.String(), "Dispatch:") {
 			t.Fatal(code, out.String(), stderr.String())
 		}
 	}
@@ -37,7 +39,7 @@ func TestTaskDispatchVisibility(t *testing.T) {
 		if flag != "" {
 			args = append(args, flag)
 		}
-		if code := cmdTask(args, &out, &stderr); code != exitOK {
+		if code := taskcli.Cmd(args, &out, &stderr); code != exitcode.OK {
 			t.Fatal(code, stderr.String())
 		}
 		s := out.String()
@@ -49,17 +51,17 @@ func TestTaskDispatchVisibility(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"retry"}, {"retry", a.ID, "extra"}} {
-		if code := cmdTask(args, &bytes.Buffer{}, &bytes.Buffer{}); code != exitUsage {
+		if code := taskcli.Cmd(args, &bytes.Buffer{}, &bytes.Buffer{}); code != exitcode.Usage {
 			t.Fatal(code)
 		}
 	}
-	if code := cmdTask([]string{"retry", a.ID}, &bytes.Buffer{}, &bytes.Buffer{}); code == exitOK {
+	if code := taskcli.Cmd([]string{"retry", a.ID}, &bytes.Buffer{}, &bytes.Buffer{}); code == exitcode.OK {
 		t.Fatal("role-less retry accepted")
 	}
 	if err := os.WriteFile(filepath.Join(tasks.BoardDir(scope), "events.jsonl"), []byte("broken\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if code := cmdTask([]string{"show", a.ID}, &bytes.Buffer{}, &bytes.Buffer{}); code == exitOK {
+	if code := taskcli.Cmd([]string{"show", a.ID}, &bytes.Buffer{}, &bytes.Buffer{}); code == exitcode.OK {
 		t.Fatal("history error hidden")
 	}
 }

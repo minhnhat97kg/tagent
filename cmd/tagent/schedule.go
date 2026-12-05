@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"tagent/internal/exitcode"
 	"time"
 
 	"tagent/internal/board"
@@ -33,55 +34,55 @@ func cmdSchedule(args []string, out, errs io.Writer) int {
 	wd, _ := os.Getwd()
 	root := tasks.MainRoot(wd)
 	if len(args) == 0 {
-		return exitUsage
+		return exitcode.Usage
 	}
 	switch args[0] {
 	case "trust":
 		remove := len(args) == 2 && args[1] == "--remove"
 		if len(args) > 1 && !remove {
-			return exitUsage
+			return exitcode.Usage
 		}
 		if err := schedule.Trust(root, !remove); err != nil {
 			fmt.Fprintln(errs, err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		if !remove {
 			if err := board.Register(root); err != nil {
 				fmt.Fprintln(errs, err)
-				return exitFailure
+				return exitcode.Failure
 			}
 		}
 		fmt.Fprintf(out, "%s %s\n", root, map[bool]string{true: "trusted", false: "untrusted"}[!remove])
-		return exitOK
+		return exitcode.OK
 	case "ls":
 		asJSON := len(args) == 2 && args[1] == "--json"
 		if len(args) > 1 && !asJSON {
-			return exitUsage
+			return exitcode.Usage
 		}
 		return scheduleLs(root, asJSON, out, errs)
 	case "run", "pause", "resume":
 		if len(args) != 2 {
-			return exitUsage
+			return exitcode.Usage
 		}
 		e, err := findSchedule(root, args[1])
 		if err != nil {
 			fmt.Fprintln(errs, err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		if e.Err != nil {
 			fmt.Fprintln(errs, e.Err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		now := time.Now()
 		if args[0] == "run" {
 			if err = trustLocal(root, e); err != nil {
 				fmt.Fprintln(errs, err)
-				return exitFailure
+				return exitcode.Failure
 			}
 			ticket, err := schedule.RunNow(e, now, schedule.Fires)
 			if err != nil {
 				fmt.Fprintln(errs, err)
-				return exitFailure
+				return exitcode.Failure
 			}
 			if ticket != "" {
 				fmt.Fprintln(out, ticket)
@@ -92,20 +93,20 @@ func cmdSchedule(args []string, out, errs io.Writer) int {
 		if on {
 			if err = trustLocal(root, e); err != nil {
 				fmt.Fprintln(errs, err)
-				return exitFailure
+				return exitcode.Failure
 			}
 		}
 		if err = schedule.Toggle(e, on, now); err != nil {
 			fmt.Fprintln(errs, err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		fmt.Fprintf(out, "%s %s\n", args[1], map[bool]string{true: "resumed", false: "paused"}[on])
 		if on {
 			return scheduleScraper(errs)
 		}
-		return exitOK
+		return exitcode.OK
 	}
-	return exitUsage
+	return exitcode.Usage
 }
 
 // trustLocal is the explicit consent of a run or resume from the repo: it trusts
@@ -121,11 +122,11 @@ func trustLocal(root string, e schedule.Entry) error {
 }
 
 func scheduleScraper(errs io.Writer) int {
-	if err := ensureBoardScraper(); err != nil {
+	if err := board.EnsureScraper(); err != nil {
 		fmt.Fprintln(errs, err)
-		return exitFailure
+		return exitcode.Failure
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // scheduleSources are the files the current repo sees: its local file, then the global one.
@@ -202,7 +203,7 @@ func scheduleLs(root string, asJSON bool, out, errs io.Writer) int {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		enc.Encode(rows)
-		return exitOK
+		return exitcode.OK
 	}
 	for _, r := range rows {
 		last := r.Last
@@ -222,5 +223,5 @@ func scheduleLs(root string, asJSON bool, out, errs io.Writer) int {
 		}
 		fmt.Fprintf(out, "%s\t%s\t%s\tnext %s\tlast %s\t→ %s\t%s\t%s\n", r.Name, r.Scope, r.Rule, r.Next, last, target, status, r.Note)
 	}
-	return exitOK
+	return exitcode.OK
 }

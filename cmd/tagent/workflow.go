@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"tagent/internal/board"
+	"tagent/internal/exitcode"
 	"tagent/internal/tasks"
 	"tagent/internal/workflow"
 	"time"
@@ -19,9 +20,9 @@ func cmdWorkflow(args []string, out, errs io.Writer) int {
 	dir, _ := os.Getwd()
 	dir = tasks.MainRoot(dir)
 	scope := tasks.Scope(dir)
-	fail := func(e error) int { fmt.Fprintln(errs, e); return exitFailure }
+	fail := func(e error) int { fmt.Fprintln(errs, e); return exitcode.Failure }
 	if len(args) == 0 {
-		return exitUsage
+		return exitcode.Usage
 	}
 	if args[0] == "list" {
 		for _, w := range workflow.List(dir) {
@@ -37,15 +38,15 @@ func cmdWorkflow(args []string, out, errs io.Writer) int {
 			}
 			fmt.Fprintf(out, "%s\t%s\t%d jobs\t%d in progress\n", w.Name, s, len(w.Jobs), n)
 		}
-		return exitOK
+		return exitcode.OK
 	}
 	if len(args) < 2 {
-		return exitUsage
+		return exitcode.Usage
 	}
 	name := args[1]
 	if args[0] == "new" {
 		if filepath.Base(name) != name || name == "." || name == ".." {
-			return exitUsage
+			return exitcode.Usage
 		}
 		path := filepath.Join(workflow.LocalDir(dir), name+".yml")
 		if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
@@ -79,10 +80,10 @@ func cmdWorkflow(args []string, out, errs io.Writer) int {
 				fmt.Fprintln(errs, "! "+problem)
 			}
 		}
-		return exitOK
+		return exitcode.OK
 	}
 	if args[0] != "run" {
-		return exitUsage
+		return exitcode.Usage
 	}
 	given := map[string]string{}
 	wait := false
@@ -94,11 +95,11 @@ func cmdWorkflow(args []string, out, errs io.Writer) int {
 		case "--input":
 			i++
 			if i == len(args) {
-				return exitUsage
+				return exitcode.Usage
 			}
 			k, v, ok := strings.Cut(args[i], "=")
 			if !ok || k == "" {
-				return exitUsage
+				return exitcode.Usage
 			}
 			given[k] = v
 		default:
@@ -112,7 +113,7 @@ func cmdWorkflow(args []string, out, errs io.Writer) int {
 	if e = board.Register(dir); e != nil {
 		return fail(e)
 	}
-	if e = ensureBoardScraper(); e != nil {
+	if e = board.EnsureScraper(); e != nil {
 		return fail(e)
 	}
 	fmt.Fprintln(out, id)
@@ -121,7 +122,7 @@ func cmdWorkflow(args []string, out, errs io.Writer) int {
 		defer stop()
 		return waitWorkflow(ctx, scope, id, errs)
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 func waitWorkflow(ctx context.Context, scope, id string, errs io.Writer) int {
@@ -129,17 +130,17 @@ func waitWorkflow(ctx context.Context, scope, id string, errs io.Writer) int {
 		t, e := tasks.Get(scope, id)
 		if e != nil {
 			fmt.Fprintln(errs, e)
-			return exitFailure
+			return exitcode.Failure
 		}
 		switch t.Status {
 		case "done":
-			return exitOK
+			return exitcode.OK
 		case "blocked":
-			return exitFailure
+			return exitcode.Failure
 		}
 		select {
 		case <-ctx.Done():
-			return exitFailure
+			return exitcode.Failure
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

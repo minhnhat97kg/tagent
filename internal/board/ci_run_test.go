@@ -1,13 +1,13 @@
-package main
+package board
 
 import (
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"tagent/internal/board"
-	"tagent/internal/tasks"
 	"testing"
+
+	"tagent/internal/tasks"
 )
 
 func TestCISummaryAndAttachment(t *testing.T) {
@@ -27,7 +27,7 @@ func TestCISummaryAndAttachment(t *testing.T) {
 	}
 	tasks.Move(scope, task.ID, "test", "")
 	ev, _ := tasks.ReadEvents(scope, 0)
-	if e = runStatus(board.Action{Dir: dir, Run: "printf 'ok\\tpkg\\n--- FAIL: broken\\n'; exit 1", Pass: "done", Fail: "blocked", Event: ev[len(ev)-1]}); e != nil {
+	if e = RunStatus(Action{Dir: dir, Run: "printf 'ok\\tpkg\\n--- FAIL: broken\\n'; exit 1", Pass: "done", Fail: "blocked", Event: ev[len(ev)-1]}); e != nil {
 		t.Fatal(e)
 	}
 	got, _ := tasks.Get(scope, task.ID)

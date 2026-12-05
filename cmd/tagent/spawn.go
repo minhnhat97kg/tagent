@@ -6,7 +6,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"tagent/internal/agentcli"
 	"tagent/internal/checkpoint"
+	"tagent/internal/exitcode"
 	"tagent/internal/hook"
 	"tagent/internal/roster"
 	"tagent/internal/spawn"
@@ -30,12 +32,12 @@ func agentWorktree(name string) (repo, branch, path string, err error) {
 func cmdDiff(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
 		fmt.Fprintln(stderr, "usage: tagent diff <name> [--stat]")
-		return exitUsage
+		return exitcode.Usage
 	}
 	repo, _, path, err := agentWorktree(args[0])
 	if err != nil {
 		fmt.Fprintln(stderr, "diff:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	head, _ := spawn.Git(repo, "rev-parse", "HEAD")
 	spawn.Git(path, "add", "-N", ".") // show new files too
@@ -43,10 +45,10 @@ func cmdDiff(args []string, stdout, stderr io.Writer) int {
 	out, err := spawn.Git(path, diffArgs...)
 	if err != nil {
 		fmt.Fprintln(stderr, "diff:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	fmt.Fprintln(stdout, out)
-	return exitOK
+	return exitcode.OK
 }
 
 // cmdMerge commits an agent's leftover changes in its worktree and merges
@@ -54,13 +56,13 @@ func cmdDiff(args []string, stdout, stderr io.Writer) int {
 func cmdMerge(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
 		fmt.Fprintln(stderr, "usage: tagent merge <name> [--discard]")
-		return exitUsage
+		return exitcode.Usage
 	}
 	name := args[0]
 	repo, branch, path, err := agentWorktree(name)
 	if err != nil {
 		fmt.Fprintln(stderr, "merge:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	if st, _ := spawn.Git(path, "status", "--porcelain"); st != "" {
 		if _, err := spawn.Git(path, "add", "-A"); err == nil {
@@ -69,7 +71,7 @@ func cmdMerge(args []string, stdout, stderr io.Writer) int {
 	}
 	if out, err := spawn.Git(repo, "merge", "--no-ff", "-m", "Merge "+branch, branch); err != nil {
 		fmt.Fprintln(stderr, "merge:", err)
-		return exitFailure
+		return exitcode.Failure
 	} else if out != "" {
 		fmt.Fprintln(stdout, out)
 	}
@@ -77,31 +79,31 @@ func cmdMerge(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 1 && args[1] == "--discard" {
 		return cmdDiscard([]string{name}, stdout, stderr)
 	}
-	return exitOK
+	return exitcode.OK
 }
 
 // cmdDiscard closes an agent's pane and deletes its worktree and branch.
 func cmdDiscard(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
 		fmt.Fprintln(stderr, "usage: tagent discard <name>")
-		return exitUsage
+		return exitcode.Usage
 	}
 	name := args[0]
 	repo, branch, path, err := agentWorktree(name)
 	if err != nil {
 		fmt.Fprintln(stderr, "discard:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	if pane := tmux.ResolvePane(name); pane != name {
-		cmdKill([]string{name}, io.Discard, io.Discard)
+		agentcli.Kill([]string{name}, io.Discard, io.Discard)
 	}
 	if _, err := spawn.Git(repo, "worktree", "remove", "--force", path); err != nil {
 		fmt.Fprintln(stderr, "discard:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	spawn.Git(repo, "branch", "-D", branch)
 	fmt.Fprintf(stdout, "discarded %s (%s)\n", name, branch)
-	return exitOK
+	return exitcode.OK
 }
 
 // ─── save / restore ──────────────────────────────────────────────────────
@@ -110,10 +112,10 @@ func cmdSave(stdout, stderr io.Writer) int {
 	agents := roster.Collect(tmux.QuerySessions())
 	if err := roster.Save(agents); err != nil {
 		fmt.Fprintln(stderr, "save:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	fmt.Fprintf(stdout, "saved %d agent(s) to %s\n", len(agents), roster.File())
-	return exitOK
+	return exitcode.OK
 }
 
 // cmdRestore starts the remembered agents that aren't running — Claude
@@ -123,14 +125,14 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 	snap, err := roster.Load()
 	if err != nil {
 		fmt.Fprintln(stderr, "restore: nothing saved yet (", roster.File(), ")")
-		return exitFailure
+		return exitcode.Failure
 	}
 	missing := roster.Missing(snap.Agents, roster.Collect(tmux.QuerySessions()))
 	if len(missing) == 0 {
 		fmt.Fprintf(stdout, "all %d saved agent(s) are running\n", len(snap.Agents))
-		return exitOK
+		return exitcode.OK
 	}
-	code := exitOK
+	code := exitcode.OK
 	for _, a := range missing {
 		label := a.Name
 		if label == "" {
@@ -143,7 +145,7 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 		pane, _, err := spawn.Agent(spawn.Opts{Name: a.Name, Agent: a.Agent, Cwd: a.Cwd, Role: a.Role, Args: roster.ResumeArgs(a)})
 		if err != nil {
 			fmt.Fprintf(stderr, "restore %s: %v\n", label, err)
-			code = exitFailure
+			code = exitcode.Failure
 			continue
 		}
 		fmt.Fprintf(stdout, "restored %s → %s\n", label, pane)
@@ -164,14 +166,14 @@ func paneDir(pane string) string {
 func cmdCheckpoints(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "usage: tagent checkpoints <agent>")
-		return exitUsage
+		return exitcode.Usage
 	}
 	pane := tmux.ResolvePane(args[0])
 	dir := paneDir(pane)
 	list, err := checkpoint.List(dir, hook.CheckpointKey(pane))
 	if err != nil || len(list) == 0 {
 		fmt.Fprintf(stdout, "no checkpoints for %s (they're taken before each turn, in a git repo)\n", args[0])
-		return exitOK
+		return exitcode.OK
 	}
 	for i, c := range list {
 		stat, _ := spawn.Git(dir, "diff", "--shortstat", c.Ref)
@@ -181,7 +183,7 @@ func cmdCheckpoints(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%d\t%s\t%s\n", i, c.Time.Format("15:04:05"), strings.TrimSpace(stat))
 	}
 	fmt.Fprintf(stdout, "\nundo the last turn: tagent undo %s · n turns back: tagent undo %s <n>\n", args[0], args[0])
-	return exitOK
+	return exitcode.OK
 }
 
 // cmdUndo rolls an agent's repo back to the start of its last turn (or n
@@ -191,19 +193,19 @@ func cmdUndo(args []string, stdout, stderr io.Writer) int {
 		dir := paneDir(tmux.ResolvePane(args[0]))
 		if _, err := checkpoint.Restore(dir, args[2]); err != nil {
 			fmt.Fprintln(stderr, "undo --redo:", err)
-			return exitFailure
+			return exitcode.Failure
 		}
 		fmt.Fprintln(stdout, "redone")
-		return exitOK
+		return exitcode.OK
 	}
 	if len(args) < 1 || len(args) > 2 {
 		fmt.Fprintln(stderr, "usage: tagent undo <agent> [n]   |   tagent undo <agent> --redo <ref>")
-		return exitUsage
+		return exitcode.Usage
 	}
 	pane := tmux.ResolvePane(args[0])
 	if st := tmux.ParsePaneStatus(tmux.GetPaneOptionValue(pane, tmux.PaneStatusOpt)); st == tmux.StatusRunning {
 		fmt.Fprintf(stderr, "undo: %s is working right now — stop it first (Esc in its pane)\n", args[0])
-		return exitFailure
+		return exitcode.Failure
 	}
 	n := 0
 	if len(args) == 2 {
@@ -211,21 +213,21 @@ func cmdUndo(args []string, stdout, stderr io.Writer) int {
 			n = v
 		} else {
 			fmt.Fprintln(stderr, "undo: n must be a number ≥ 0")
-			return exitUsage
+			return exitcode.Usage
 		}
 	}
 	dir := paneDir(pane)
 	list, err := checkpoint.List(dir, hook.CheckpointKey(pane))
 	if err != nil || n >= len(list) {
 		fmt.Fprintf(stderr, "undo: no checkpoint #%d for %s (see tagent checkpoints %s)\n", n, args[0], args[0])
-		return exitFailure
+		return exitcode.Failure
 	}
 	backup, err := checkpoint.Restore(dir, list[n].Ref)
 	if err != nil {
 		fmt.Fprintln(stderr, "undo:", err)
-		return exitFailure
+		return exitcode.Failure
 	}
 	fmt.Fprintf(stdout, "rolled %s back to %s (before turn #%d)\nchanged your mind? tagent undo %s --redo %s\n",
 		dir, list[n].Time.Format("15:04:05"), n, args[0], backup)
-	return exitOK
+	return exitcode.OK
 }
