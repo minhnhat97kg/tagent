@@ -35,6 +35,7 @@ prefilled with the interrupted role. Send `@implementer answer` (also supported 
 `tagent task comment ID "@implementer answer"`) to resume that exact step.
 Another role routes to its first status in the ticket's flow. Unknown or multiple
 distinct tags save the comment but keep the ticket blocked with a notice.
+The bell (Needs you) lists blocked tickets from every workspace, grouped by board; its Reply sends the same comment to that ticket's board.
 Without history or for a roleless step, type a valid role explicitly. An unchanged
 prefill cancels. Resumed agents receive only the reply, not old comment history.
 `max_loops` counts rejections (hand-backs to the on-failure status) since the last exit from blocked; the step that hit the cap still runs once more, and its next rejection blocks. Agents must include

@@ -144,7 +144,12 @@ export default function App() {
   const [usageDays, setUsageDays] = useState(7)
   const overviewPoll = usePoll<Overview | undefined>(() => (dir ? api<Overview>(`/api/overview?days=${usageDays}&dir=${enc(dir)}`) : Promise.resolve(undefined)), 5000, dir + usageDays) // usage changes slowly; 5s keeps the server idle
   const overview = overviewPoll.data?.dir === dir ? overviewPoll.data : undefined
-  const notices = notifications(ordered, projPoll.data?.dir === dir ? projPoll.data : undefined, overview)
+  // The inbox spans every workspace: blocked tickets of the other boards are polled too (only their tickets are kept).
+  const others = usePoll<Project[]>(() => Promise.all((state?.projects ?? []).filter(d => d !== dir).map(d => api<Project>(`/api/project?dir=${enc(d)}`).catch(() => undefined))).then(ps => ps.filter((p): p is Project => !!p)), 5000, `${dir}|${(state?.projects ?? []).join()}`)
+  const notices = [
+    ...notifications(ordered, projPoll.data?.dir === dir ? projPoll.data : undefined, overview),
+    ...(others.data ?? []).flatMap(p => notifications([], p).filter(n => n.kind === 'blocked')),
+  ]
   useAlerts(notices, n => 'agent' in n ? `${agentLabel(n.agent)}: ${n.agent.dialog?.question || n.agent.wait || n.agent.prompt}` : n.kind === 'config' ? n.message : n.task.title || n.reason)
   const [noticeTicket, setNoticeTicket] = useState<{id: string; reply: string; dir: string}>()
   const noticeOrigin = useRef<HTMLElement | null>(null)
@@ -168,7 +173,8 @@ export default function App() {
     else if (n.kind === 'config') nav('/workflows')
     else {
       noticeOrigin.current = document.activeElement as HTMLElement
-      setNoticeTicket({dir, id:n.task.id, reply:reply && n.role ? `@${n.role} ` : ''})
+      if (n.dir !== dir) setDir(n.dir)
+      setNoticeTicket({dir: n.dir, id:n.task.id, reply:reply && n.role ? `@${n.role} ` : ''})
     }
   }
   useKeys(ordered, agent?.pane, select, () => {

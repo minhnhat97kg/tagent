@@ -5,7 +5,7 @@ const agent = (pane,status,extra={}) => ({pane,status,name:pane,...extra})
 
 test('notifications combine waiting and errored agents and blocked tickets without duplicates', () => {
  const agents=[agent('%1','waiting',{dialog:{question:'Approve?',options:[{Key:'1',Label:'Yes'}]}}),agent('%2','error'),agent('%3','done'),agent('%4','running'),agent('%5','running',{stuck:'8'}),agent('%6','idle')]
- const proj={tasks:[{id:'T1',status:'blocked',note:'Fallback'},{id:'T2',status:'todo'}],blockedReasons:{T1:'Review required'},workers:{T1:{role:'reviewer'}},statuses:[],roles:[]}
+ const proj={dir:'/p',tasks:[{id:'T1',status:'blocked',note:'Fallback'},{id:'T2',status:'todo'}],blockedReasons:{T1:'Review required'},workers:{T1:{role:'reviewer'}},statuses:[],roles:[]}
  const overview={attention:{items:[{kind:'quiet',pane:'%4'},{kind:'waiting',pane:'%1'},{kind:'blocked',count:1}]}}
  const items=notifications(agents,proj,overview)
  assert.deepEqual(items.map(i=>i.kind),['waiting','error','blocked'])
@@ -16,16 +16,16 @@ test('notifications combine waiting and errored agents and blocked tickets witho
 })
 
 test('n cycles the same notification list, tickets included', () => {
- const items=notifications([agent('%1','waiting'),agent('%2','done')],{tasks:[{id:'T1',status:'blocked'}],statuses:[]})
+ const items=notifications([agent('%1','waiting'),agent('%2','done')],{dir:'/p',tasks:[{id:'T1',status:'blocked'}],statuses:[]})
  assert.equal(items.length,2)
  assert.equal(nextNotice(items).id,'agent:%1')
- assert.equal(nextNotice(items,'agent:%1').id,'task:T1')
+ assert.equal(nextNotice(items,'agent:%1').id,'task:/p:T1')
  assert.equal(nextNotice(items,'task:T1').id,'agent:%1')
  assert.equal(nextNotice([]),undefined)
 })
 
 test('blocked reply selects assignee or project role when no worker role exists', () => {
- const items=notifications([],{tasks:[{id:'T',status:'blocked',assignees:['builder']}],statuses:[],roles:['reviewer']})
+ const items=notifications([],{dir:'/p',tasks:[{id:'T',status:'blocked',assignees:['builder']}],statuses:[],roles:['reviewer']})
  assert.equal(items[0].role,'builder')
  assert.deepEqual(notifications([],undefined,undefined),[])
 })

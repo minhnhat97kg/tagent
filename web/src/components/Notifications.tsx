@@ -9,7 +9,8 @@ import { agentLabel } from '@/lib/status'
 import type { Agent } from '@/types'
 import type { Notice } from '@/lib/notifications'
 
-const groupOf = (n: Notice) => 'agent' in n ? n.agent.project || n.agent.path.split('/').pop() || 'agents' : n.kind === 'config' ? 'Board' : 'Tickets'
+// Blocked tickets are grouped by their board: the inbox spans every workspace.
+const groupOf = (n: Notice) => 'agent' in n ? n.agent.project || n.agent.path.split('/').pop() || 'agents' : n.kind === 'config' ? 'Board' : n.dir.split('/').pop() || 'Tickets'
 const TONE: Record<Notice['kind'], { dot: string; text: string }> = {
  waiting: { dot: 'bg-brand', text: 'text-brand-ink' },
  error: { dot: 'bg-destructive', text: 'text-destructive' },
@@ -72,7 +73,7 @@ export function Notifications({ items, dir, onOpen }: { items: Notice[]; dir: st
        {n.kind !== 'config' && <Button size="xs" variant="ghost" onClick={() => go(n)}>Open</Button>}
        {n.kind === 'error' && <Button size="xs" variant="ghost" className="text-destructive" onClick={() => { setOpen(false); setKill(n.agent) }}>Kill…</Button>}
       </div>
-      {(n.kind === 'blocked' || (n.kind === 'waiting' && !n.agent.dialog?.options?.length)) && <Reply n={n} dir={dir} done={() => setOpen(false)} />}
+      {(n.kind === 'blocked' || (n.kind === 'waiting' && !n.agent.dialog?.options?.length)) && <Reply n={n} dir={n.kind === 'blocked' ? n.dir : dir} done={() => setOpen(false)} />}
      </li>)}</ul>
     </section>)}
    </Popover.Content></Popover.Portal>
