@@ -26,7 +26,6 @@
   #cfg { position: fixed; top: 6px; right: 8px; display: flex; gap: 6px }
   #cfg input[type=file] { display: none }
   #cfg button, #cfg label { padding: 8px; line-height: 0 }
-  #cfg button.on { color: var(--acc) }
   #cfg svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
   #mic { padding: 6px 10px; line-height: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
   #mic[hidden] { display: none }
@@ -38,7 +37,7 @@
 <canvas id="gl"></canvas>
 <canvas id="l2d" hidden></canvas>
 <div id="st">đang khởi động…</div>
-<div id="cfg"><button id="bones" title="Hiện/ẩn xương"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="M12 6v8M6 9h12M12 14l-4 7M12 14l4 7"/></svg></button><label class="b" title="Chọn file .vrm"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="file" id="file" accept=".vrm"></label><button id="snd" title="Bật/tắt tiếng"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button></div>
+<div id="cfg"><label class="b" title="Chọn file .vrm"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input type="file" id="file" accept=".vrm"></label><button id="snd" title="Bật/tắt tiếng"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on" d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button></div>
 <div id="bubble" role="status" aria-live="polite"><span id="btext"></span></div>
 <div id="imgs"></div>
 <button type="button" id="zoom" hidden><img alt=""></button>
@@ -57,8 +56,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm"
 
 const NAME = "assistant"   // harness/model: theo mặc định của tagent
-// Seed-san (VRM Public License 1.0, VirtualCast), from GitHub: raw.githubusercontent.com sends CORS *. The pane has no local route for a .vrm.
-const DEFAULT_VRM = "https://raw.githubusercontent.com/vrm-c/vrm-specification/master/samples/Seed-san/vrm/Seed-san.vrm"
+const DEFAULT_VRM = "https://cdn.jsdelivr.net/gh/madjin/vrm-samples@master/vroid/stable/AvatarSample_A.vrm"
 const PERSONA = `Bạn là trợ lý giọng nói của tôi, hiển thị bằng avatar 3D. Mọi câu trả lời của bạn được đọc to bằng giọng nói, nên: nói tiếng Việt (trừ khi tôi yêu cầu tiếng khác), tối đa 2 câu ngắn, và luôn thể hiện cảm xúc hợp ngữ cảnh bằng một thẻ duy nhất đặt trước câu: <laugh> khi vui, <sigh> khi buồn hay tiếc, <breath> khi ngập ngừng, <blush> khi ngại, <love> khi yêu thích, <star> khi hào hứng, <shock> khi bất ngờ, <cry> khi khóc, <huh> khi thắc mắc, <sleepy> khi buồn ngủ, <panic> khi hoảng, <angry> khi tức giận, <awkward> khi lúng túng. Văn nói tự nhiên, không markdown, không code block, không danh sách — chỉ một ngoại lệ: bạn được chèn một ảnh bằng ![mô tả](URL https hoặc ~/.config/tagent/media/tên-file.png), và nếu là ảnh local thì hãy copy file vào ~/.config/tagent/media/ trước. Không đọc URL hay đường dẫn ảnh thành lời. Tôi sẽ giao việc cho bạn: nếu là việc cần làm lâu, hãy tạo task bằng tool task_add của tagent (nếu có) rồi xác nhận ngắn gọn. Việc cần làm lâu (chạy lệnh, tra cứu) giao cho subagent model haiku chạy nền; bạn trả lời ngay một câu kiểu đang làm, và khi subagent xong thì báo kết quả một câu, để tôi không phải đợi. Nếu việc liên quan tới lập trình (dev), hãy mở thẳng một agent dev bằng "tagent new --role dev --name <tên>" rồi "tagent send" để giao việc, không tạo task hay ticket, không chọn harness bằng --agent (routing tự chọn), không tự làm trực tiếp và không dùng subagent riêng. Khi xong, báo kết quả bằng một câu. Trước mỗi lần gọi tool hoặc thao tác phải đợi lâu, luôn nói trước một câu ngắn (ví dụ: đợi em chút, em đang kiểm tra) để tôi biết bạn đang làm. Bây giờ hãy chào tôi một câu.`
 const $ = id => document.getElementById(id)
 addEventListener("error", e => st("lỗi: " + e.message)); addEventListener("unhandledrejection", e => st("lỗi: " + (e.reason?.message || e.reason)))
@@ -174,7 +172,7 @@ cam.position.set(0, 1.35, 1.1)
 scene.add(new THREE.DirectionalLight(0xffffff, Math.PI), new THREE.AmbientLight(0xffffff, 0.6))
 let vrm = null, mouth = {}, speaking = false, nextBlink = 2, blink = 0
 const resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix() }
-addEventListener("resize", () => { resize(); frameAvatar() }); resize()
+addEventListener("resize", resize); resize()
 
 // A local media path (not http/blob/data) is read through the bridge, which hands back a data URL; it becomes a blob.
 async function localVRM(src) {
@@ -191,36 +189,12 @@ function loadVRM(url) {
     VRMUtils.rotateVRM0(m) // VRM0 faces -z; no-op for VRM1
     if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene) }
     vrm = m; scene.add(m.scene)
-    if (skel) { scene.remove(skel); skel.dispose() }
-    skel = new THREE.SkeletonHelper(m.scene); skel.material.depthTest = false; skel.visible = boneView; scene.add(skel)
-    frameAvatar()
+    const h = m.humanoid
+    const head = h.getNormalizedBoneNode("head")?.getWorldPosition(new THREE.Vector3())
+    if (head) { cam.position.y = head.y; cam.lookAt(0, head.y - 0.02, 0) }
     st(agentPane ? `agent ${agentPane}` : "avatar sẵn sàng")
   }, undefined, e => st("không tải được VRM: " + (e.message || e)))
 }
-// skeleton view: the bones drawn over the model; the camera pulls back to show the whole body
-let skel = null, boneView = false
-function frameAvatar() {
-  if (!vrm) return
-  if (!boneView) { // head to chest, the head bone sits at the jaw: 0.7 m tall, 0.6 m wide, whatever the pane's aspect
-    const head = vrm.humanoid.getNormalizedBoneNode("head")?.getWorldPosition(new THREE.Vector3())
-    if (head) {
-      const t = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), cy = head.y - 0.05
-      const dist = Math.max(0.7 / 2 / t, 0.6 / 2 / (t * cam.aspect))
-      cam.position.set(0, cy, dist); cam.lookAt(0, cy, 0)
-    }
-    return
-  }
-  const box = new THREE.Box3().setFromObject(vrm.scene), c = box.getCenter(new THREE.Vector3())
-  const dist = (box.max.y - box.min.y) / 0.6 / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) // body fills 60% of the height
-  cam.position.set(c.x, c.y, c.z + dist); cam.lookAt(c)
-}
-function toggleBones() {
-  boneView = !boneView
-  $("bones").classList.toggle("on", boneView)
-  if (skel) skel.visible = boneView
-  frameAvatar()
-}
-$("bones").onclick = toggleBones
 const clock = new THREE.Clock()
 
 // idle life: glance around, and now and then play a gesture
@@ -570,6 +544,6 @@ const saved = await api("/api/ext/assistant/data").catch(() => ({})) || {}
   if (v && !/^(https?|blob|data):/.test(v)) localVRM(v).then(loadVRM, e => { st("VRM cục bộ lỗi: " + (e.message || e)); loadVRM(DEFAULT_VRM) })
   else loadVRM(v || DEFAULT_VRM)
 }
-// Amika (Live2D) is not the default now: the VRM is the avatar. loadLive2D() and its code stay; call it to bring her back.
+loadLive2D().catch(e => console.warn("Live2D bỏ qua, giữ VRM: " + e.message)) // no model installed: the VRM stays
 try { await ensureAgent(saved); setInterval(poll, 1500); poll() } catch (e) { st("không tạo được agent: " + e.message) }
 </script>
