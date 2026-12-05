@@ -4,7 +4,7 @@ import { AttachmentRows, AttachmentViewer, type Attachment } from "./Attachments
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 import { DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { act, api, post } from "@/api"
-import { ArrowRight, Check, ChevronDown, Paperclip, Pencil, Play, Plus, Reply, Trash2, X } from "lucide-react"
+import { ArrowRight, ChevronDown, Paperclip, Pencil, Play, Plus, Reply, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { RunView } from "./RunPage"
@@ -135,8 +135,10 @@ function WorkplaceRow({ dir, task }: { dir: string; task: Task }) {
   if (!w?.type) return null
   return <div className="workflow-row">
     <span className="board-muted">Workplace</span>
-    <span>{[w.type, w.state, w.cleanup && `cleanup ${w.cleanup}`].filter(Boolean).join(" · ")}</span>
-    {w.location && <code className="basis-full break-all select-text text-[11px] text-muted-foreground">{w.location}</code>}
+    <div>
+      <span>{[w.type, w.state, w.cleanup && `cleanup ${w.cleanup}`].filter(Boolean).join(" · ")}</span>
+      {w.location && <code className="basis-full truncate select-all text-[11px] text-muted-foreground" title={w.location}>{w.location}</code>}
+    </div>
   </div>
 }
 
@@ -283,16 +285,22 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
         }}>{t.label}</button>)}
     </div>
     {tab === "details" && <div role="tabpanel" id="task-panel-details" aria-labelledby="task-tab-details" className="drawer-panel">
-      <div className="meta-row">
-        <span className="meta-item"><select aria-label="Task status" value={task.status} onChange={e => act(post("/api/tasks", { Dir: dir, Op: "set", ID: task.id, Status: e.target.value }).then(reload))}>{statuses.map(s => <option key={s}>{s}</option>)}</select><i className="status-dot" style={{ background: statusColor(task.status) }} /></span>
-        <select aria-label="Task priority" value={task.priority || "normal"} onChange={e => op({ Op: "priority", Priority: e.target.value })}>{["high", "normal", "low"].map(p => <option key={p}>{p}</option>)}</select>
-        {role && <span className="meta-item"><Avatar role={role} />{role}</span>}
-        {!!task.assignees?.length && <span className="meta-item board-muted" title="Assignees">{task.assignees.join(", ")}</span>}
-        <label className="meta-item" title="Start this ticket when its last dependency is done"><input type="checkbox" aria-label="Auto-start" checked={!!task.auto_start} onChange={e => act(post("/api/tasks", { Dir: dir, Op: "auto", ID: task.id, Auto: e.target.checked }).then(reload))} />Auto-start</label>
-        <span className="meta-item board-muted" title={task.updated}>updated {rel(task.updated) || "—"}</span>
-      </div>
-      <div className="workflow-row">
-        <span className="board-muted">Workflow</span>
+      {/* One property per row, labels in one column, as in Linear's issue panel. */}
+      <div className="props">
+        <div className="workflow-row"><span className="board-muted">Status</span><div>
+          <span className="meta-item"><select aria-label="Task status" value={task.status} onChange={e => act(post("/api/tasks", { Dir: dir, Op: "set", ID: task.id, Status: e.target.value }).then(reload))}>{statuses.map(s => <option key={s}>{s}</option>)}</select><i className="status-dot" style={{ background: statusColor(task.status) }} /></span>
+        </div></div>
+        <div className="workflow-row"><span className="board-muted">Priority</span><div>
+          <select aria-label="Task priority" value={task.priority || "normal"} onChange={e => op({ Op: "priority", Priority: e.target.value })}>{["high", "normal", "low"].map(p => <option key={p}>{p}</option>)}</select>
+        </div></div>
+        {(role || !!task.assignees?.length) && <div className="workflow-row"><span className="board-muted">Assignee</span><div>
+          {role && <span className="meta-item"><Avatar role={role} />{role}</span>}
+          {!!task.assignees?.length && <span className="board-muted">{task.assignees.join(", ")}</span>}
+        </div></div>}
+        <div className="workflow-row"><span className="board-muted">Auto-start</span><div>
+          <input type="checkbox" aria-label="Auto-start" title="Start this ticket when its last dependency is done" checked={!!task.auto_start} onChange={e => act(post("/api/tasks", { Dir: dir, Op: "auto", ID: task.id, Auto: e.target.checked }).then(reload))} />
+        </div></div>
+        <div className="workflow-row"><span className="board-muted">Workflow</span><div>
         {task.status === "todo"
           // The type is picked here while the ticket is in todo; Start then runs it.
           ? <select aria-label="Task workflow" className="!normal-case" value={task.workflow || ""} onChange={e => op({ Op: "workflow", Workflow: e.target.value })}>
@@ -301,16 +309,19 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
             </select>
           : <span>{task.workflow || "—"}</span>}
         {task.workflow && (() => {
-          // Steps of the ticket's recipe: finished ones checked, the current one highlighted.
+          // The recipe's steps as a segmented bar: done green, the current one dark and named.
           const jobs = workflows.find(w => w.name === task.workflow || w.file === task.workflow)?.jobs ?? []
           // done ticks every step; closed matches no step, so none is ticked (it did not finish the recipe).
           const at = task.status === "done" ? jobs.length : jobs.findIndex(j => j.status === task.status)
-          return <>{jobs.map((j, i) => <span key={j.id} title={j.agent || j.run || ""} className={`rounded px-1.5 py-px text-[11px] ${i === at ? "bg-foreground text-background" : i < at ? "text-emerald-600" : "text-muted-foreground"}`}>
-            {i > 0 && <span className="mr-1 text-muted-foreground">›</span>}{i < at && <Check className="mr-0.5 inline size-3" />}{j.status}</span>)}
-            <button type="button" onClick={() => setTab("run")} className="inline-flex items-center gap-0.5 text-[11px] text-brand-ink underline-offset-2 hover:underline">View run<ArrowRight className="size-3" /></button></>
+          return <>
+            {!!jobs.length && <span className="steps">{jobs.map((j, i) => <i key={j.id} title={`${j.status}${i < at ? " (done)" : i === at ? " (now)" : ""}`} data-state={i === at ? "now" : i < at ? "done" : "next"} />)}</span>}
+            {jobs[at] && <span className="board-muted">{jobs[at]!.status} {at + 1}/{jobs.length}</span>}
+            <button type="button" onClick={() => setTab("run")} className="ml-auto inline-flex items-center gap-0.5 text-[11px] text-brand-ink underline-offset-2 hover:underline">View run<ArrowRight className="size-3" /></button></>
         })()}
-      </div>
+        </div></div>
       {task.workflow && <WorkplaceRow dir={dir} task={task} />}
+        <div className="workflow-row"><span className="board-muted">Updated</span><div><span title={task.updated}>{rel(task.updated) || "—"}</span></div></div>
+      </div>
       {/* Usage: one summary line under the meta; open it for one line per job. */}
       {!!usage?.jobs?.length && <section className="usage">
         <button type="button" className="usage-summary" aria-label={`Usage: ${tok(usage.total.Total)} tokens, ${usage.loops} loops, ${dur(usage.elapsed)}`} aria-expanded={usageOpen} onClick={() => setUsageOpen(v => !v)}>
@@ -322,12 +333,12 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
           const models = byModel(usage.jobs), sum = models.reduce((a, g) => a + g.tokens, 0) || 1
           const color = (j: TicketUsage["jobs"][number]) => models.find(g => g.name === modelName(j))?.color ?? "var(--muted-foreground)"
           return <>
-            {!!models.length && <div className="usage-bar" role="img" aria-label={models.map(g => `${g.name} ${Math.round(100 * g.tokens / sum)}%`).join(", ")}>
+            {usageOpen && !!models.length && <div className="usage-bar" role="img" aria-label={models.map(g => `${g.name} ${Math.round(100 * g.tokens / sum)}%`).join(", ")}>
               {models.map(g => <i key={g.name} title={`${g.name}: ${tok(g.tokens)}`} style={{ width: `${(100 * g.tokens) / sum}%`, background: g.color }} />)}
             </div>}
-            <ul className="usage-legend">{models.map(g => <li key={g.name}>
+            {usageOpen && <ul className="usage-legend">{models.map(g => <li key={g.name}>
               <i style={{ background: g.color }} />{g.name} <b>{tok(g.tokens)}</b> <span>{Math.round(100 * g.tokens / sum)}%</span>{g.cost && <span>≈{usd(g.cost)}</span>}
-            </li>)}</ul>
+            </li>)}</ul>}
             {usageOpen && <ul className="usage-rows">{usage.jobs.map((j, i) => <li key={i} title={[j.harness, j.model, j.effort].filter(Boolean).join(" / ")}>
           <span className="usage-role"><i className="usage-dot" style={{ background: color(j) }} />{j.role}</span>
           <span className="usage-model">{(j.model || j.harness || "").split("/").pop()}</span>

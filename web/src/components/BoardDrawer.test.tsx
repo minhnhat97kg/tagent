@@ -329,11 +329,12 @@ test("Details shows usage as one line that opens the per-job breakdown", async (
   const summary = await screen.findByRole("button", { name: /Usage/ })
   expect(summary.getAttribute("aria-expanded")).toBe("false")
   expect(screen.getByText("partial")).toBeTruthy()
-  expect(screen.getAllByText("1.5k")).toHaveLength(2) // summary and the legend
-  expect(screen.getByRole("img", { name: "gpt 100%" })).toBeTruthy() // per-model bar; jobs without tokens are left out
+  expect(screen.queryByRole("img", { name: "gpt 100%" })).toBeNull() // the model split waits for the click
   expect(screen.queryByText("n/a")).toBeNull()
   await userEvent.click(summary)
   expect(summary.getAttribute("aria-expanded")).toBe("true")
+  expect(screen.getAllByText("1.5k")).toHaveLength(3) // summary, legend and the job line
+  expect(screen.getByRole("img", { name: "gpt 100%" })).toBeTruthy() // per-model bar; jobs without tokens are left out
   expect(screen.getAllByText("gpt").length).toBeGreaterThan(1) // legend and the job line
   expect(screen.getByText("n/a")).toBeTruthy()
 })
