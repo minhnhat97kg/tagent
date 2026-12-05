@@ -11,8 +11,16 @@ const type = (a: Attachment) => a.kind.split("/").pop() ?? ""
 const label = (a: Attachment) => a.name === "comment.md" ? "Full comment" : a.name
 const human = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`
 // Each attachment is a card; clicking it opens the viewer as an overlay.
-export function AttachmentRows({ items, open }: { items: Attachment[]; open: (a: Attachment) => void }) {
+export function AttachmentRows({ items, open, compact }: { items: Attachment[]; open: (a: Attachment) => void; compact?: boolean }) {
   if (!items.length) return null
+  // compact: one small chip per file, the rest in its tooltip.
+  if (compact) return <div className="mt-1 flex flex-wrap gap-1">{items.map(a => {
+    const Icon = ICONS[type(a)] ?? File
+    return <button type="button" key={a.ref} disabled={!!a.error} title={a.error ? "File no longer on disk" : `Open ${a.name} · ${human(a.size)}`} onClick={() => open(a)}
+      className="flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11.5px] hover:bg-accent disabled:text-muted-foreground">
+      <Icon className="size-3 shrink-0 text-brand" /><span className="truncate">{label(a)}</span>
+    </button>
+  })}</div>
   return <div className="mt-1.5 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-1.5">{items.map(a => {
     const Icon = ICONS[type(a)] ?? File
     return <button type="button" key={a.ref} disabled={!!a.error} title={a.error || `Open ${a.name}`} onClick={() => open(a)}

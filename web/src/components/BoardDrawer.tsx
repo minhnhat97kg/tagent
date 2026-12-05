@@ -105,15 +105,25 @@ const stamp = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; return 
 // mentions reports whether a comment body tags the role, as the board's mention trigger reads it.
 const mentions = (body: string, role: string) => new RegExp(`@${role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(body)
 
-// History rows are the ticket's moves and dispatches, read from its run (the same data as the Run tab).
-type Row = { key: string; when?: string; comment?: NonNullable<Task["comments"]>[number]; icon?: ReactNode; text?: string }
+// History rows are the ticket's moves, read from its run (the same data as the Run tab): one line each, the
+// dispatched role at its end and the rest (who moved it, harness, model) in the tooltip.
+type Row = { key: string; when?: string; comment?: NonNullable<Task["comments"]>[number]; text?: string; role?: string; detail?: string }
 function historyRows(entries: RunEntry[]): Row[] {
-  return entries.flatMap((e, i) => {
+  return entries.map((e, i) => {
     const prev = entries[i - 1]
-    const rows: Row[] = [{ key: `m${e.seq}`, when: e.start, icon: <ArrowRight />, text: prev ? `${prev.role || "system"} moved ${prev.step} → ${e.step}` : `started ${e.step}` }]
-    if (e.role) rows.push({ key: `d${e.seq}`, when: e.start, icon: <Play />, text: `dispatched ${e.role}${e.harness ? ` (${e.harness}${e.model ? `, ${e.model}` : ""})` : ""}` })
-    return rows
+    const detail = [prev && `${prev.role || "system"} moved it`, e.role && `dispatched ${e.role}`, e.harness, e.model].filter(Boolean).join(" · ")
+    return { key: `m${e.seq}`, when: e.start, text: prev ? `${prev.step} → ${e.step}` : `started ${e.step}`, role: e.role, detail }
   })
+}
+
+// CommentBody folds a long comment to a few lines until asked.
+function CommentBody({ text }: { text: string }) {
+  const long = text.length > 220 || text.split("\n").length > 4
+  const [open, setOpen] = useState(false)
+  return <>
+    <div className={long && !open ? "comment-clamp" : undefined}><Md text={text} /></div>
+    {long && <button type="button" className="comment-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Show more"}</button>}
+  </>
 }
 
 // WorkplaceRow says where the ticket's workflow keeps its work. It asks only while Details is open, and again on a status change (cleanup runs at done).
@@ -391,8 +401,8 @@ export function BoardDrawer({ task, statuses, roles, role, reason, dir, reload, 
       </div>
       {replying.map(r => <p key={r} role="status" className="replying"><Avatar role={r} />{r} replying…</p>)}
       <ul className="board-activity">{rows.map(r => r.comment
-        ? <li key={r.key}><Avatar role={r.comment.author} /><div className="comment"><header><b>{r.comment.author}</b><time className="board-muted" title={r.comment.created}>{rel(r.comment.created)}</time>{roles.includes(r.comment.author) && <button type="button" className="reply-link" onClick={() => replyTo(r.comment!.author)}>Reply</button>}</header><Md text={r.comment.body} /><AttachmentRows items={attachments.filter(a => a.commentId === r.comment!.id)} open={setSelected} /></div></li>
-        : <li key={r.key} className="history-row">{r.icon}<span>{r.text}</span><time className="board-muted" title={r.when}>{rel(r.when)}</time></li>)}</ul>
+        ? <li key={r.key}><Avatar role={r.comment.author} /><div className="comment"><header><b>{r.comment.author}</b><time className="board-muted" title={r.comment.created}>{rel(r.comment.created)}</time>{roles.includes(r.comment.author) && <button type="button" className="reply-link" onClick={() => replyTo(r.comment!.author)}>Reply</button>}</header><CommentBody text={r.comment.body} /><AttachmentRows compact items={attachments.filter(a => a.commentId === r.comment!.id)} open={setSelected} /></div></li>
+        : <li key={r.key} className="history-row" title={r.detail}><span><span>{r.text}</span>{r.role && <> · {r.role}</>}</span><time className="board-muted" title={r.when}>{rel(r.when)}</time></li>)}</ul>
       {!rows.length && <p className="board-muted">{filter === "history" ? "No history yet." : "No activity yet."}</p>}
     </div>}
     {tab === "run" && <div role="tabpanel" id="task-panel-run" aria-labelledby="task-tab-run" className="drawer-panel">
