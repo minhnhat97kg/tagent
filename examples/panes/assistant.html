@@ -51,7 +51,7 @@ const api = tagent.api
 
 // ---- avatar ----
 const renderer = new THREE.WebGLRenderer({ canvas: $("gl"), antialias: true, alpha: true })
-renderer.setPixelRatio(devicePixelRatio)
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)) // capped to save memory
 const scene = new THREE.Scene()
 const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
 cam.position.set(0, 1.35, 1.1)
@@ -152,7 +152,8 @@ const frame = () => {
   }
   renderer.render(scene, cam)
 }
-renderer.setAnimationLoop(frame)
+let drawn = 0
+renderer.setAnimationLoop(now => { if (now - drawn >= 1000 / 30 - 4) { drawn = now; frame() } }) // 30 fps
 
 // ---- voice ----
 // lip sync: one syllable per word (Vietnamese), mouth shapes taken from its vowels
@@ -279,8 +280,8 @@ async function loadLive2DModel() {
     Breath: ["breathy1.1", "breathy1111"].map(n => ({ File: n + ".motion3.json" })),
   }
   if (!l2d) {
-    // backing store at device pixels (Pixi defaults to 1x, which looks blurry on phones); capped at 3 for speed
-    l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true, antialias: true, resolution: Math.min(devicePixelRatio || 1, 3) }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, gestureAt: 0, key: null, pointerAt: 0, face: false }
+    // backing store at device pixels (Pixi defaults to 1x, which looks blurry on phones); capped at 1.5 to save memory
+    l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true, antialias: true, resolution: Math.min(devicePixelRatio || 1, 1.5) }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, gestureAt: 0, key: null, pointerAt: 0, face: false }
     addEventListener("resize", () => l2d.fit?.())
   }
   const L = l2d
@@ -298,8 +299,9 @@ async function loadLive2DModel() {
   if (L.model) { L.app.stage.removeChild(L.model); L.model.destroy() }
   L.model = model; L.key = null
   L.app.stage.addChild(model)
-  L.fit = () => { model.scale.set(1); model.anchor.set(0.5, 0.5); model.scale.set(Math.min(innerWidth / model.width, innerHeight / model.height) * 0.9); model.position.set(innerWidth / 2, innerHeight / 2) }
+  L.fit = () => { model.scale.set(1); model.anchor.set(0.5, 0); model.scale.set(Math.min(innerHeight * 2.1 / model.height, innerWidth * 1.4 / model.width)); model.position.set(innerWidth / 2, 0) } // upper body only
   L.fit()
+  L.app.ticker.maxFPS = 30
   // gaze follows the finger or mouse and returns to the middle 1.5 s after it stops; taps on the controls do not move it
   let gazeT = 0
   const gaze = e => { if (e.target.closest?.("button,input,textarea,select,label,a")) return; L.pointerAt = performance.now(); model.focus(e.clientX, e.clientY); clearTimeout(gazeT); gazeT = setTimeout(() => model.focus(innerWidth / 2, innerHeight / 2), 1500) }
