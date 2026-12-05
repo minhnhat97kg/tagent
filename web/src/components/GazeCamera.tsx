@@ -198,7 +198,8 @@ export function GazeCamera({ frame }: { frame: RefObject<HTMLIFrameElement | nul
         <Button size="sm" variant="outline" onClick={cancelCalibration} disabled={busy}>Cancel</Button>
       </div>
     </div>}
-    <video ref={video} aria-hidden className="pointer-events-none absolute left-0 top-0 size-px opacity-0" playsInline muted />
+    {/* Mirrored preview while calibrating; otherwise 1px, not display:none, so WebKit keeps decoding. */}
+    <video ref={video} aria-hidden className={`pointer-events-none absolute ${calibrating ? "bottom-14 right-2 z-30 w-32 -scale-x-100 rounded-md border shadow" : "left-0 top-0 size-px opacity-0"}`} playsInline muted />
     <canvas ref={canvas} className="hidden" />
   </>
 }
