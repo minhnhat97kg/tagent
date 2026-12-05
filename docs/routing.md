@@ -156,8 +156,9 @@ create, assign, due), the ticket is moved to blocked with the reason.
 A mention on a tier role with no candidate left is not a workflow step: it
 is audited as `suppressed: ...` and the ticket does not move.
 
-Manual `tagent new --role dev` on a tier role with no `--agent`/`--model` starts
-on the first candidate, since a one-shot CLI has no quota reading.
+Manual `tagent new --role dev` on a tier role with no `--agent` follows the same
+quota-aware route as the board; an explicit `--model` keeps its model on the tier's
+first candidate, and `--agent` pins the harness.
 
 ## Web
 

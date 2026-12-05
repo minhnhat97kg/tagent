@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"tagent/internal/quota"
 	"tagent/internal/routing"
 	"tagent/internal/setup"
 	"tagent/internal/spawn"
@@ -89,6 +90,7 @@ func TestTierRoleEffortIsCandidateOnly(t *testing.T) {
 		t.Run(tc.candidate, func(t *testing.T) {
 			t.Setenv("TMUX_PANE", "%1")
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			stubSpawnQuota(t, quota.Snapshot{})
 			if err := os.MkdirAll(filepath.Dir(routing.Path()), 0755); err != nil {
 				t.Fatal(err)
 			}

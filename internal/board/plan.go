@@ -14,10 +14,10 @@ import (
 // quotaGet is the provider quota a tier role routes by; tests replace it.
 var quotaGet = func() quota.Snapshot { return metrics.Usage.Quota() }
 
-// route picks the harness and model of a tier role for this dispatch. A step's own
-// model wins over quota: it keeps the tier's first candidate harness. A pick that
-// fails blocks the action through BlockReason.
-func route(a *Action, r tasks.Role, stepModel string) {
+// Route picks the harness, model and effort of a tier role for this dispatch. A
+// step's own model wins over quota: it keeps the tier's first candidate harness.
+// A pick that fails blocks the action through BlockReason.
+func Route(a *Action, r tasks.Role, stepModel string) {
 	a.Tier = r.Tier
 	var c routing.Choice
 	cfg, err := routing.Load()
@@ -163,7 +163,7 @@ func statusActions(pc planCtx) ([]Action, bool, error) {
 				a.Model = r.Model
 				a.Effort = r.Effort
 				if r.Tier != "" {
-					route(&a, r, s.Model)
+					Route(&a, r, s.Model)
 				}
 			}
 			if s.FreshAfter != nil {
@@ -243,7 +243,7 @@ func triggerActions(pc planCtx) ([]Action, error) {
 				a.Effort = r.Effort
 				a.LongLived = r.LongLived
 				if r.Tier != "" {
-					route(&a, r, "")
+					Route(&a, r, "")
 				}
 			}
 			target := a.Agent

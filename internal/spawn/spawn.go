@@ -14,8 +14,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"tagent/internal/board"
 	"tagent/internal/roles"
-	"tagent/internal/routing"
 	"tagent/internal/setup"
 	"tagent/internal/tasks"
 	"tagent/internal/tmux"
@@ -78,34 +78,29 @@ func Agent(o Opts) (pane, warn string, err error) {
 			return "", "", fmt.Errorf("ticket %q: %w", o.Ticket, err)
 		}
 	}
-	// A role declared only in .tasks/board.yaml (e.g. pi roles) has no definition
-	// file: start its harness/model directly, named after the role.
+	// A role declared in .tasks/board.yaml follows its tier when no --agent is
+	// given. A role without a definition file has no harness role to start:
+	// take the board entry's harness/model directly, named after the role.
 	if o.Role != "" {
 		if cfg, err := tasks.LoadBoardConfig(o.ConfigDir); err == nil {
 			if br, ok := cfg.Roles[o.Role]; ok {
-				if _, def := roles.GetIn(o.ConfigDir, o.Role); !def {
-					if br.Tier != "" && o.Agent == "" {
-						// A one-shot CLI has no quota reading yet, so a tier role starts on its first candidate;
-						// an explicit --model keeps its model.
-						rc, err := routing.Load()
-						if err != nil {
-							return "", "", err
-						}
-						c, err := rc.First(br.Tier)
-						if err != nil {
-							return "", "", err
-						}
-						// The effort is the candidate's only, as in board dispatch; the role's own effort is ignored.
-						o.Agent, o.Model, o.Effort = c.Harness, cmp.Or(o.Model, c.Model), c.Effort
-						if tasks.ValidateEffort(o.Agent, o.Effort) != nil {
-							o.Effort = ""
-						}
-					} else {
-						o.Agent, o.Model = cmp.Or(o.Agent, br.Agent), cmp.Or(o.Model, br.Model)
-						if br.Tier == "" {
-							o.Effort = cmp.Or(o.Effort, br.Effort)
-						}
+				_, def := roles.GetIn(o.ConfigDir, o.Role)
+				switch {
+				case o.Agent == "" && br.Tier != "":
+					// Route exactly as a board dispatch does; --model wins over the candidate's.
+					var a board.Action
+					board.Route(&a, br, o.Model)
+					if a.BlockReason != "" {
+						return "", "", errors.New(a.BlockReason)
 					}
+					o.Agent, o.Model, o.Effort = a.Role, a.Model, a.Effort
+				case !def:
+					o.Agent, o.Model = cmp.Or(o.Agent, br.Agent), cmp.Or(o.Model, br.Model)
+					if br.Tier == "" {
+						o.Effort = cmp.Or(o.Effort, br.Effort)
+					}
+				}
+				if !def {
 					if o.Name == "" {
 						o.Name = FreeName(o.Role)
 					}

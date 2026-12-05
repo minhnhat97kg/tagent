@@ -115,7 +115,7 @@ func AgentAction(dir, agent, prompt string) (Action, error) {
 	if r, ok := cfg.Roles[agent]; ok {
 		a.Role, a.Model, a.Effort = r.Agent, r.Model, r.Effort
 		if r.Tier != "" {
-			route(&a, r, "")
+			Route(&a, r, "")
 		}
 		if a.BlockReason != "" {
 			return a, errors.New(a.BlockReason)
