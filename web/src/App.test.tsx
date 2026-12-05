@@ -169,7 +169,6 @@ test("desktop: clicking an agent shows it in the chat pane, and the route does n
   desktop()
   st.state.agents = [agent("%1", "alpha")]
   render(<App />)
-  fireEvent.click(screen.getByRole("button", { name: /alpha: idle/ })) // unfold the project
   fireEvent.click(screen.getByRole("button", { name: /alpha/ }))
   expect(screen.getByTestId("agent-view").textContent).toBe("%1")
   expect(screen.getByTestId("agent-view").closest('[data-pane="chat"]')).toBeTruthy()
@@ -192,7 +191,6 @@ test("an old agent link opens the one-page layout with that agent in the chat pa
 test("phone: selecting an agent switches to the Chat tab", () => {
   st.state.agents = [agent("%1", "alpha")]
   render(<App />)
-  fireEvent.click(screen.getByRole("button", { name: /alpha: idle/ })) // unfold the project
   fireEvent.click(screen.getByRole("button", { name: /alpha/ }))
   expect(screen.getByRole("tab", { name: "Chat" }).getAttribute("aria-selected")).toBe("true")
   expect(screen.getByTestId("agent-view").textContent).toBe("%1")

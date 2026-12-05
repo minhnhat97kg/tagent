@@ -11,8 +11,8 @@ import { useState, Fragment, type ReactNode } from "react"
 import type { Agent } from "@/types"
 
 const projOf = (a: Agent) => a.project || baseName(a.path)
-// The groups clicked away from their default: a project starts folded, a task inside it starts open.
-const SHUT = "tagent.toggledGroups"
+// The groups clicked away from their default: a project starts open, a task inside it starts folded.
+const SHUT = "tagent.groups"
 const loadShut = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(SHUT) ?? "[]"); return Array.isArray(v) ? v : [] } catch { return [] } }
 
 // Group is a group's header: it folds the group away, and then still says how many agents it holds and how many wait.
@@ -45,6 +45,7 @@ export function AgentsPanel({ ordered, byTask, onToggleTask, onSelect, selPane, 
     setShut(next)
     try { localStorage.setItem(SHUT, JSON.stringify(next)) } catch { /* not remembered in private mode */ }
   }
+  const multi = new Set(ordered.map(projOf)).size > 1
   const [ref, { h }] = useSize()
   const desktop = useMedia("(min-width: 768px)")
   const short = desktop && h > 0 && h < 120
@@ -68,11 +69,11 @@ export function AgentsPanel({ ordered, byTask, onToggleTask, onSelect, selPane, 
         const project = projOf(a), task = byTask ? taskOf(a) : ""
         const newProject = i === 0 || projOf(ordered[i - 1]!) !== project
         const projectKey = project, taskKey = `${project}#${task}`
-        const projectShut = !shut.includes(projectKey)
-        const taskShut = !!task && shut.includes(taskKey)
+        const projectShut = multi && shut.includes(projectKey)
+        const taskShut = !!task && !shut.includes(taskKey)
         return (
           <Fragment key={a.pane}>
-            {newProject && (
+            {multi && newProject && (
               <Group icon={Folder} className="pt-1 text-[11px]" open={!projectShut} onToggle={() => toggle(projectKey)} agents={ordered.filter(x => projOf(x) === project)}>{project}</Group>
             )}
             {!projectShut && task && (newProject || taskOf(ordered[i - 1]!) !== task) && (
