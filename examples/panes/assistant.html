@@ -77,6 +77,17 @@ const clock = new THREE.Clock()
 
 // idle life: glance around, and now and then play a gesture
 let look = { x: 0, y: 0 }, lookNow = { x: 0, y: 0 }, nextLook = 1, gesture = null, gestureT = 0, nextGesture = 4
+// The parent page detects the user's face and posts {tagent:"gaze",x,y}: x=+1 right, y=+1 up as the user sees it.
+// Only a message from the parent frame counts, and a stale face (2 s) returns the avatar to its idle gaze.
+const GAZE_STALE = 2000, K_X = 0.5, K_Y = 0.3 // head turn for x/y=1
+let face = null, faceLook = false
+addEventListener("message", e => {
+  if (e.source !== window.parent) return
+  const d = e.data
+  if (!d || d.tagent !== "gaze" || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return
+  face = { x: Math.max(-1, Math.min(1, d.x)), y: Math.max(-1, Math.min(1, d.y)), at: performance.now() }
+})
+const faceGaze = () => face && performance.now() - face.at < GAZE_STALE ? face : null
 const eyes = new THREE.Object3D(); scene.add(eyes)
 // each gesture: seconds, and bone rotations to add at weight w (0→1→0). VRM1 axes
 const GESTURES = {
@@ -96,6 +107,9 @@ function animate(dt, t) {
     nextLook = 1.2 + Math.random() * 2.5
   }
   if (speaking) look = { x: 0, y: 0 }
+  const f = faceGaze()
+  if (f) { look = { x: f.x * K_X, y: f.y * K_Y }; faceLook = true }
+  else if (faceLook) { faceLook = false; nextLook = 0 } // stale face: pick an idle glance on the next frame
   const k = Math.min(1, dt * 3)
   lookNow.x += (look.x - lookNow.x) * k; lookNow.y += (look.y - lookNow.y) * k
   add("neck", -lookNow.y * 0.3, lookNow.x * 0.3, 0); add("head", -lookNow.y * 0.4, lookNow.x * 0.4, 0)
@@ -266,7 +280,7 @@ async function loadLive2DModel() {
   }
   if (!l2d) {
     // backing store at device pixels (Pixi defaults to 1x, which looks blurry on phones); capped at 3 for speed
-    l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true, antialias: true, resolution: Math.min(devicePixelRatio || 1, 3) }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, gestureAt: 0, key: null }
+    l2d = { app: new PIXI.Application({ view: $("l2d"), backgroundAlpha: 0, resizeTo: window, autoDensity: true, antialias: true, resolution: Math.min(devicePixelRatio || 1, 3) }), model: null, fit: null, mouth: 0, blinkAt: 0, blinkEnd: 0, gestureAt: 0, key: null, pointerAt: 0, face: false }
     addEventListener("resize", () => l2d.fit?.())
   }
   const L = l2d
@@ -288,12 +302,18 @@ async function loadLive2DModel() {
   L.fit()
   // gaze follows the finger or mouse and returns to the middle 1.5 s after it stops; taps on the controls do not move it
   let gazeT = 0
-  const gaze = e => { if (e.target.closest?.("button,input,textarea,select,label,a")) return; model.focus(e.clientX, e.clientY); clearTimeout(gazeT); gazeT = setTimeout(() => model.focus(innerWidth / 2, innerHeight / 2), 1500) }
+  const gaze = e => { if (e.target.closest?.("button,input,textarea,select,label,a")) return; L.pointerAt = performance.now(); model.focus(e.clientX, e.clientY); clearTimeout(gazeT); gazeT = setTimeout(() => model.focus(innerWidth / 2, innerHeight / 2), 1500) }
   for (const ev of ["pointerdown", "pointermove"]) addEventListener(ev, gaze)
   const core = model.internalModel.coreModel
   const setP = (id, v) => { if (core.getParameterIndex(id) >= 0) core.setParameterValueById(id, v) }
   model.internalModel.on("beforeModelUpdate", () => { // after the motions, before the frame: our values win
     const now = performance.now()
+    // FocusController takes [-1,1] on both axes, so it can express "straight ahead" and the magnitude; model.focus keeps only the direction.
+    // A pointer or finger wins for its 1.5 s; once the face is stale, return to the middle once.
+    const pointer = now <= L.pointerAt + 1500
+    const f = pointer ? null : faceGaze()
+    if (f) { L.face = true; model.internalModel.focusController.focus(f.x, f.y) }
+    else if (!pointer && L.face) { L.face = false; model.internalModel.focusController.focus(0, 0) }
     if (now > L.blinkAt) { L.blinkEnd = now + 140; L.blinkAt = now + 2500 + Math.random() * 2500 } // the model has no blink group
     if (now < L.blinkEnd) { setP("ParamEyeLOpen", 0); setP("ParamEyeROpen", 0) }
     if (speaking && now > L.gestureAt) { L.gestureAt = now + 3000 + Math.random() * 3000; model.motion("Gesture", undefined, 2) } // a random clip every 3-6 s; priority 2 yields to the cue clips (3)

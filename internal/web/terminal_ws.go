@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -23,8 +24,20 @@ func terminalOrigin(r *http.Request) bool {
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
+	} else if strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") && loopback(r.RemoteAddr) {
+		// A local reverse proxy (tailscale serve) terminates TLS and forwards plain HTTP. Trust the header only
+		// from loopback: any local process may set it, and the access cookie is still required.
+		scheme = "https"
 	}
 	return err == nil && u.Scheme == scheme && u.Host == r.Host && u.User == nil
+}
+
+func loopback(remote string) bool {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	return net.ParseIP(host).IsLoopback()
 }
 
 // tmux escapes control bytes and backslashes as three octal digits.

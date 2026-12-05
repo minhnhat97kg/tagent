@@ -20,6 +20,30 @@ func TestDecodeOutput(t *testing.T) {
 	}
 }
 
+func TestTerminalOriginProxy(t *testing.T) {
+	for _, tc := range []struct {
+		name, remote, proto, origin string
+		want                        bool
+	}{
+		{"loopback v4 https", "127.0.0.1:1234", "https", "https://example.com", true},
+		{"loopback v6 https", "[::1]:1234", "https", "https://example.com", true},
+		{"non-loopback https", "192.0.2.1:1234", "https", "https://example.com", false},
+		{"no header", "127.0.0.1:1234", "", "https://example.com", false},
+		{"wrong host", "127.0.0.1:1234", "https", "https://evil.com", false},
+		{"plain http still ok", "127.0.0.1:1234", "", "http://example.com", true},
+	} {
+		r := httptest.NewRequest("GET", "http://example.com/api/pane/ws", nil)
+		r.RemoteAddr = tc.remote
+		r.Header.Set("Origin", tc.origin)
+		if tc.proto != "" {
+			r.Header.Set("X-Forwarded-Proto", tc.proto)
+		}
+		if got := terminalOrigin(r); got != tc.want {
+			t.Fatalf("%s: got %v", tc.name, got)
+		}
+	}
+}
+
 func TestTerminalWSAuthOrigin(t *testing.T) {
 	s := &server{token: "secret"}
 	for _, tc := range []struct {

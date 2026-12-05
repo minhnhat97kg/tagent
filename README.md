@@ -442,6 +442,13 @@ ticket's worktree.
   sidebars never add a workspace.
 - **Signing in:** open the link `tagent web` prints, or open the bare address and
   paste its `token=` value into the field. The browser keeps a cookie for 90 days.
+- **From a phone or tablet:** the `assistant` pane's camera needs an HTTPS page.
+  Put Tailscale in front of the server with `tailscale serve --bg 7777` (the server
+  must listen on `127.0.0.1` or `0.0.0.0`), open the printed `https://…ts.net` URL
+  and enter the access token again (the origin is new). `tailscale serve reset`
+  stops the proxy and clears all serve configuration. The camera is off until you
+  tap **Look at me**; **Calibrate** records five head positions so the avatar looks
+  at you, and detection runs in the browser only, so no frames leave the device.
 - **One web server per user:** `web.lock` in tagent's state directory
   (`~/.local/state/tagent/context/web.lock`) records the running server's pid,
   address and token. A second `tagent web` in another folder adds that folder to

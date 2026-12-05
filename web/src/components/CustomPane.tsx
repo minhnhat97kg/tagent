@@ -30,6 +30,6 @@ export function CustomPane({ info, reload }: { info: ExtInfo; reload: () => void
     </>}
       <Button variant="ghost" size="icon-xs" className="pointer-coarse:size-8 hover:text-destructive" aria-label={`Delete ${name}`} title="Delete this pane" onClick={remove}><Trash2 /></Button>
     </>}>
-    <ExtPane name={name} />
+    <ExtPane name={name} gaze={name === "assistant" && !agent} />
   </Panel>
 }
