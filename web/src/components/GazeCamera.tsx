@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react"
+import { Eye, EyeOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { calibrate, loadCal, resetCal, saveCal, toGaze, type Cal, type Point, type Sample } from "@/lib/gaze"
 import { cluster_detections, instantiate_detection_memory, run_cascade, unpack_cascade, type ClassifyRegion, type Detection } from "@/lib/pico.js"
@@ -178,14 +179,18 @@ export function GazeCamera({ frame }: { frame: RefObject<HTMLIFrameElement | nul
   const dot = DOTS[step]!
   return <>
     <div ref={box} className="pointer-events-none absolute inset-0 z-10">
-      <div className="pointer-events-auto absolute right-2 top-12 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md border bg-background/90 p-1 shadow-sm backdrop-blur">
-        <Button size="xs" variant={on ? "outline" : "default"} onClick={toggle} title="Use the camera to make the avatar look at you">{on ? "Camera off" : "Look at me"}</Button>
+      {/* An icon in line with the assistant pane's two corner buttons (examples/panes/assistant.html #cfg: 34px, 6px apart). */}
+      <button type="button" onClick={toggle} aria-label={on ? "Camera off" : "Look at me"} title={on ? "Camera off" : "Look at me: use the camera to make the avatar look at you"} aria-pressed={on}
+        className={`pointer-events-auto absolute right-[88px] top-1.5 flex size-[34px] items-center justify-center rounded-full border border-[#333] ${on ? "bg-brand text-white" : "bg-black/60 text-[#e4e4e7]"}`}>
+        {on ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+      </button>
+      {((on && !calibrating) || err || note) && <div className="pointer-events-auto absolute right-2 top-12 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md border bg-background/90 p-1 shadow-sm backdrop-blur">
         {on && !calibrating && <>
           <Button size="xs" variant="outline" onClick={beginCalibration} title="Move your head toward five dots so the avatar can follow it">Calibrate</Button>
           <Button size="xs" variant="ghost" onClick={reset} title="Forget the calibration for this orientation">Reset</Button>
         </>}
         {(err || note) && <span className="min-w-0 truncate px-1 text-xs text-muted-foreground" title={err || note}>{err || note}</span>}
-      </div>
+      </div>}
     </div>
     {calibrating && <div className="absolute inset-0 z-20 bg-background/85" role="dialog" aria-modal="true" aria-label="Gaze calibration">
       <p className="absolute left-1/2 top-4 w-[min(90%,28rem)] -translate-x-1/2 text-center text-sm">
