@@ -135,7 +135,8 @@ At dispatch, for each action of a tier role:
 3. A window counts as exhausted when `used >= threshold`. Either the 5h or the
    7d window is enough. A window whose reset time has passed is ignored (the
    snapshot is stale).
-4. Unknown quota (no reading yet, or the read failed) counts as available.
+4. Unknown quota (no reading yet, or the read failed) counts as available, or as
+   exhausted with `unknown: exhausted` in `routing.yaml`.
    A usage command that failed or has not run yet adds no window.
 5. All candidates exhausted: `first` runs the first candidate; `block` (default)
    moves the ticket to blocked with the windows and the earliest reset, e.g.

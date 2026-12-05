@@ -32,11 +32,12 @@ import (
 type Config struct {
 	Limits        map[string]float64  `yaml:"limits,omitempty" json:"limits,omitempty"` // percent used that counts as exhausted, per provider
 	WhenExhausted string              `yaml:"when_exhausted,omitempty" json:"when_exhausted,omitempty"`
+	Unknown       string              `yaml:"unknown,omitempty" json:"unknown,omitempty"` // "exhausted" skips unknown quota; default available
 	Tiers         map[string][]string `yaml:"tiers,omitempty" json:"tiers,omitempty"`
 }
 
 // Candidate is one harness:model of a tier with what the quota says about it.
-// State is available, exhausted or unknown; unknown counts as available.
+// State is available, exhausted or unknown; unknown counts as available unless Config.Unknown says otherwise.
 type Candidate struct {
 	Ref            string // as written in the config, with @N and #effort
 	Harness, Model string
@@ -111,6 +112,9 @@ func (c Config) Validate() error {
 	}
 	if c.WhenExhausted != "" && c.WhenExhausted != "block" && c.WhenExhausted != "first" {
 		return fmt.Errorf("when_exhausted %q: use block or first", c.WhenExhausted)
+	}
+	if c.Unknown != "" && c.Unknown != "available" && c.Unknown != "exhausted" {
+		return fmt.Errorf("unknown %q: use available or exhausted", c.Unknown)
 	}
 	for tier, list := range c.Tiers {
 		if !tierName.MatchString(tier) {
@@ -280,7 +284,10 @@ func (c Config) Candidates(tier string, snap quota.Snapshot, read Reader) ([]Can
 }
 
 // First is the tier's first candidate: what a dispatch runs when no quota is known.
-func (c Config) First(tier string) (Choice, error) { return c.Select(tier, quota.Snapshot{}, nil) }
+func (c Config) First(tier string) (Choice, error) {
+	c.Unknown = "" // no readings at all here: judging them would block every tier
+	return c.Select(tier, quota.Snapshot{}, nil)
+}
 
 // Select picks the first candidate of tier that still has quota. When all are
 // exhausted, when_exhausted decides: first runs the first candidate, block (the
@@ -295,10 +302,10 @@ func (c Config) Select(tier string, snap quota.Snapshot, read Reader) (Choice, e
 	}
 	var skipped []string
 	for _, cd := range cands {
-		if cd.State != "exhausted" {
+		if cd.State == "available" || cd.State == "unknown" && c.Unknown != "exhausted" {
 			return Choice{Ref: cd.Ref, Harness: cd.Harness, Model: cd.Model, Effort: cd.Effort, Reason: strings.Join(skipped, "; ")}, nil
 		}
-		skipped = append(skipped, cd.Harness+":"+cd.Model+" "+cd.Why)
+		skipped = append(skipped, cd.Harness+":"+cd.Model+" "+cmp.Or(cd.Why, "quota unknown"))
 	}
 	if c.WhenExhausted == "first" {
 		skipped = append(skipped, "all exhausted, running first")

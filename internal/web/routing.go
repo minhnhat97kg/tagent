@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"sort"
 	"tagent/internal/metrics"
@@ -149,7 +150,8 @@ func (s *server) routingState(dir string) routingView {
 func (s *server) routingAPI(w http.ResponseWriter, r *http.Request) {
 	dir := s.projectDir(r)
 	if r.Method == http.MethodPut {
-		if _, err := routing.Load(); err != nil {
+		old, err := routing.Load()
+		if err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
@@ -162,6 +164,7 @@ func (s *server) routingAPI(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "tiers missing", http.StatusBadRequest)
 			return
 		}
+		c.Unknown = cmp.Or(c.Unknown, old.Unknown) // the web page does not edit it
 		if err := c.Validate(); err != nil {
 			fail(w, err)
 			return
