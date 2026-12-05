@@ -3,6 +3,7 @@
 package vieneu
 
 /*
+#cgo linux LDFLAGS: -ldl
 #include <dlfcn.h>
 #include <stdlib.h>
 

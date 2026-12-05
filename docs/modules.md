@@ -26,7 +26,7 @@ rank 1  config, tmux, notify, usage, quota, harnessusage, workflow,
 rank 0  apppath, activity, adapter, checkpoint, clipboard, clock, event,
         exitcode, frametest, git, library, memgraph, portscan, process, report, roles,
         session, settings, skill, toollabel, transcript, ummem, version,
-        vieneu, workplace
+        vieneu, audiocpp, asr, modelhost, workplace
                                    leaves: paths, clocks, roles data, stores
 ```
 

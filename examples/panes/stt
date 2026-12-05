@@ -1,0 +1,15 @@
+#!/bin/sh
+# STT for POST /api/stt: 16-bit PCM WAV on stdin, transcript on stdout, optional language as $1 (none:
+# detected). Copy beside tts in <tagent config dir> (chmod +x stt). Needs the Go tts-server (make
+# tts-server) and <config dir>/qwen3-asr/qwen3-asr-0.6b-q8_0.gguf, from
+# huggingface.co/audio-cpp/audio.cpp-gguf (Qwen3-ASR-0.6B-GGUF).
+set -eu
+url=http://127.0.0.1:8766
+if ! curl -s -m 2 -o /dev/null $url; then
+  nohup "$(dirname "$0")/tts-server" >"${TMPDIR:-/tmp}/tts-server.log" 2>&1 </dev/null &
+  n=0
+  until curl -s -m 2 -o /dev/null $url; do
+    n=$((n + 1)); [ $n -lt 40 ] || { echo "tts-server did not start" >&2; exit 1; }; sleep 0.5
+  done
+fi
+exec curl -sS --fail-with-body -m 55 --data-binary @- "$url/stt?language=${1:-}"

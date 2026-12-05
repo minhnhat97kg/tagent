@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -23,20 +24,28 @@ func (s *server) tts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "text must be 1 to 2000 bytes", http.StatusBadRequest)
 		return
 	}
-	bin := filepath.Join(filepath.Dir(uiDir()), "tts")
+	if out, ok := voiceProgram(w, r, "tts", strings.NewReader(in.Text)); ok {
+		writeJSON(w, map[string][]byte{"wav": out}) // base64: the pane bridge carries JSON only
+	}
+}
+
+// voiceProgram runs the user's <config dir>/name program on stdin and returns its stdout; it has
+// already answered the request when it returns false.
+func voiceProgram(w http.ResponseWriter, r *http.Request, name string, stdin io.Reader, args ...string) ([]byte, bool) {
+	bin := filepath.Join(filepath.Dir(uiDir()), name)
 	if _, err := os.Stat(bin); uiDir() == "" || err != nil {
-		http.Error(w, "no tts program in the config dir", http.StatusNotFound)
-		return
+		http.Error(w, "no "+name+" program in the config dir", http.StatusNotFound)
+		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
 	var out, errb bytes.Buffer
-	cmd := exec.CommandContext(ctx, bin)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(in.Text), &out, &errb
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &out, &errb
 	cmd.WaitDelay = time.Second // a killed wrapper's child may still hold the pipes
 	if err := cmd.Run(); err != nil {
-		http.Error(w, "tts: "+err.Error()+": "+strings.TrimSpace(errb.String()), http.StatusInternalServerError)
-		return
+		http.Error(w, name+": "+err.Error()+": "+strings.TrimSpace(errb.String()), http.StatusInternalServerError)
+		return nil, false
 	}
-	writeJSON(w, map[string][]byte{"wav": out.Bytes()}) // base64: the pane bridge carries JSON only
+	return out.Bytes(), true
 }
