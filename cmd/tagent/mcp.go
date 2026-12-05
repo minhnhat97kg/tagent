@@ -94,7 +94,7 @@ func taskMCPTools() []mcpserve.Tool {
 			Description: "Create a new ticket in todo. Returns its id.",
 			InputSchema: mcpserve.Schema([]string{"title"}, map[string]any{
 				"title":       mcpserve.Str("Short summary, under 80 characters"),
-				"description": mcpserve.Str("Details: context, steps, acceptance"),
+				"description": mcpserve.Str("Ticket spec: ## Requirement, ## Acceptance criteria (- [ ] items), ## Out of scope"),
 				"to":          mcpserve.Str("Comma-separated role names to assign"),
 				"priority":    map[string]any{"type": "string", "enum": []string{"high", "normal", "low"}, "description": "Default normal"},
 				"workflow":    mcpserve.Str("Workflow name to attach; omit for default_workflow"),

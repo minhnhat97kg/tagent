@@ -12,7 +12,9 @@ jobs:
       Refactor target: ${{ inputs.target }}. Behaviour must not change.
       Start from the scout output in Job outputs; open only the files it names unless it is wrong.
       Write .tasks/plans/${{ ticket.id }}.md: what to delete/merge, the order of safe steps, which tests guard behaviour.
-      Keep it under 30 lines. If the work is large, split it into follow-up tickets, each small enough for one dev session.
+      Keep it under 30 lines.
+      Size the work for one dev session; if it does not fit, create follow-up tickets (## Requirement, ## Acceptance criteria with "- [ ]" items, ## Out of scope) and plan only the first.
+      The plan ends with "## Acceptance criteria" ("- [ ]" items, each checkable by a command, test or visible behavior) and "## Out of scope". If two criteria contradict each other or the ticket, move to blocked with one question.
     outputs: [plan]
   refactor:
     needs: plan
@@ -29,6 +31,9 @@ jobs:
     needs: test
     status: reviewing
     agent: qa
-    prompt: Confirm no behaviour change and that the code got smaller or simpler. Do not edit code.
+    prompt: |
+      Confirm no behaviour change and that the code got smaller or simpler. Do not edit code.
+      Move the ticket to one of: ${{ next }} (pass -> the forward status; otherwise the earlier one, with file:line findings).
+      The test job already ran ./scripts/check.sh and it passed: do not re-run the suite or builds, and do not re-explore the repo. Read the diff, the plan and the ticket's CI result; open other code only to confirm a specific finding. Report every finding in this one round. Judge only the stated acceptance criteria; list anything else as a non-blocking note.
     on-failure: refactor
     max-loops: 2

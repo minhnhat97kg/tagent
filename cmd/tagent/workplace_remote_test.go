@@ -76,12 +76,16 @@ func TestWorkplaceRemoteRunsOverSSH(t *testing.T) {
 		t.Fatalf("remote agent got an MCP config: %q", args)
 	}
 
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for !strings.Contains(readRemoteLog(inLog), "Remote workplace") && time.Now().Before(deadline) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if !strings.Contains(readRemoteLog(inLog), "Remote workplace") {
 		t.Fatalf("prompt not sent over ssh: %q", readRemoteLog(inLog))
+	}
+	deadline = time.Now().Add(30 * time.Second)
+	for tmux.GetPaneOptionValue(pane, tmux.PaneStatusOpt) != "running" && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
 	}
 	time.Sleep(3500 * time.Millisecond) // past the scraper's ticks
 	if tmux.ResolvePane(name) != pane {

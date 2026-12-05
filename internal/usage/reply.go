@@ -32,10 +32,12 @@ func LastAssistantText(harness, sessionID string) string {
 	return ReadAssistant(harness, sessionID).Text
 }
 
+var replyTimeout = 100 * time.Millisecond
+
 // ReadAssistant returns text on the active conversation branch only, never tools
 // or reasoning. A readable transcript without an answer must not trigger screen fallback.
 func ReadAssistant(harness, sessionID string) AssistantReply {
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), replyTimeout)
 	defer cancel()
 	return readAssistant(ctx, harness, sessionID)
 }

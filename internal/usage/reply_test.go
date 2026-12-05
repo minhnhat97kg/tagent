@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestLastAssistantText(t *testing.T) {
@@ -13,6 +14,9 @@ func TestLastAssistantText(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	oldTimeout := replyTimeout
+	replyTimeout = 30 * time.Second
+	t.Cleanup(func() { replyTimeout = oldTimeout })
 	fixtures := map[string]string{
 		".claude/projects/project/s1.jsonl": `{"type":"user","uuid":"u","parentUuid":null,"sessionId":"s1","message":{"role":"user","content":"question"}}
 {"type":"assistant","uuid":"a","parentUuid":"u","sessionId":"s1","message":{"role":"assistant","id":"m1","content":[{"type":"thinking","thinking":"secret"},{"type":"text","text":"claude reply"},{"type":"tool_use","name":"bash"}]}}

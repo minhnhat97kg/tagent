@@ -34,5 +34,6 @@ jobs:
     agent: qa
     prompt: |
       Check the fix addresses the root cause, not the symptom, and that sibling callers are covered. Do not edit code. Move the ticket to one of: ${{ next }} (pass -> the forward status; otherwise the earlier one, with file:line findings).
+      The test job already ran ./scripts/check.sh and it passed: do not re-run the suite or builds, and do not re-explore the repo. Read the diff, the ticket and the reproduce outputs; open other code only to confirm a specific finding. Report every finding in this one round. Judge only the stated acceptance criteria; list anything else as a non-blocking note.
     on-failure: fix
     max-loops: 2

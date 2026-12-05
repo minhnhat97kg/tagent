@@ -42,7 +42,7 @@ func TestTokenCapBlocksTicket(t *testing.T) {
 	task, _ := tasks.Add(scope, "request", nil)
 	writeRuns(t, scope, tokenRun(task.ID, "planner", 600), tokenRun(task.ID, "planner", 500))
 	calls := 0
-	runComment(t, dir, scope, task.ID, func(Action) error { calls++; return nil })
+	runComment(t, dir, scope, task.ID, func(Action) error { calls++; return nil }, 0)
 	if calls != 0 {
 		t.Fatalf("fire called %d times past the token cap, want 0", calls)
 	}
@@ -57,7 +57,7 @@ func TestTokenCapIgnoresUnderCapAndOtherRoles(t *testing.T) {
 	task, _ := tasks.Add(scope, "request", nil)
 	writeRuns(t, scope, tokenRun(task.ID, "planner", 400), tokenRun(task.ID, "dev", 5000))
 	calls := 0
-	runComment(t, dir, scope, task.ID, func(Action) error { calls++; return nil })
+	runComment(t, dir, scope, task.ID, func(Action) error { calls++; return nil }, 1)
 	if calls != 1 || ticketStatus(t, scope, task.ID) == "blocked" {
 		t.Fatalf("calls = %d status = %q, want a normal dispatch", calls, ticketStatus(t, scope, task.ID))
 	}
