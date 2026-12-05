@@ -50,7 +50,15 @@ func refreshModels() {
 	next := map[string][]string{"claude": {"opus", "sonnet", "haiku"}}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
+	// only configured harnesses: listing has side effects (`opencode models` starts a background server)
+	used := map[string]bool{}
+	for _, n := range roles.HarnessNames() {
+		used[roles.Harness(n)] = true
+	}
 	for name, list := range map[string]func() []string{"pi": piModels, "opencode": opencodeModels, "codex": codexModels} {
+		if !used[name] {
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
