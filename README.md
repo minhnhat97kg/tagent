@@ -460,13 +460,12 @@ ticket's worktree.
   stops the proxy and clears all serve configuration. The camera is off until you
   tap **Look at me**; **Calibrate** records five head positions so the avatar looks
   at you, and detection runs in the browser only, so no frames leave the device.
-- **Voice input:** the `assistant` pane also has a mic button, off until you enable
-  it, and it needs HTTPS or localhost. Hold it to talk, or tap to start and tap to
-  stop; the final Vietnamese phrase (`vi-VN`) goes to the agent as a typed message
-  would. It uses the browser's speech engine (Web Speech API: Google on Chrome/
-  Android, Apple on Safari), so the audio may be sent to Google or Apple; only the
-  transcript is kept here. The mic is paused while the avatar speaks. There is no
-  wake word or hands-free listening.
+- **Voice input:** the `assistant` pane has a mic button next to **Gửi**; it
+  needs HTTPS or localhost. Hold it to talk: the Vietnamese words (`vi-VN`)
+  appear in the input, and nothing is sent until you press **Gửi**. It uses the
+  browser's speech engine (Web Speech API: Google on Chrome/Android, Apple on
+  Safari), so the audio may be sent to Google or Apple. The mic stops if the
+  avatar starts speaking. There is no wake word or hands-free listening.
 - **One web server per user:** `web.lock` in tagent's state directory
   (`~/.local/state/tagent/context/web.lock`) records the running server's pid,
   address and token. A second `tagent web` in another folder adds that folder to
