@@ -21,13 +21,13 @@ test("the menu lists the built-in and custom panes not in the layout, and adds t
   const onAdd = vi.fn()
   render(<PaneMenu shown={["chat", "ext:notes"]} exts={exts} onAdd={onAdd} onChanged={() => Promise.resolve()} />)
   open()
-  expect((await screen.findAllByRole("menuitem")).map(i => i.textContent)).toEqual(["Agents", "Usage", "Tasks", "Memory", "bot · agent", "New custom pane…", "Delete notes…", "Delete bot…"])
+  expect((await screen.findAllByRole("menuitem")).map(i => i.textContent)).toEqual(["Agents", "Usage", "Tasks", "Memory", "Workflows", "bot · agent", "New custom pane…", "Delete notes…", "Delete bot…"])
   fireEvent.click(screen.getByRole("menuitem", { name: "Usage" }))
   expect(onAdd).toHaveBeenCalledWith("usage")
 })
 
 test("with every pane shown the menu says so", async () => {
-  render(<PaneMenu shown={["agents", "usage", "chat", "tasks", "memory"]} exts={[]} onAdd={vi.fn()} onChanged={() => Promise.resolve()} />)
+  render(<PaneMenu shown={["agents", "usage", "chat", "tasks", "memory", "workflows"]} exts={[]} onAdd={vi.fn()} onChanged={() => Promise.resolve()} />)
   open()
   expect(await screen.findByText("All panes are shown")).toBeTruthy()
 })

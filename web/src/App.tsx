@@ -25,6 +25,7 @@ import { OverviewPanel } from "@/components/panels/OverviewPanel"
 import { Panel } from "@/components/Panel"
 import { PaneChromeContext } from "@/lib/paneChrome"
 import { TasksColumn } from "@/components/panels/TasksPane"
+import { WorkflowsPane } from "@/components/panels/WorkflowsPane"
 import { HomeLayout, type PhoneTab } from "@/components/HomeLayout"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -206,6 +207,7 @@ export default function App() {
   const usagePane = <OverviewPanel className="min-h-0 flex-1 overflow-y-auto" days={usageDays} onDays={setUsageDays} overview={overview} />
   const agentsPane = <AgentsPanel className="min-h-0 flex-1" ordered={dirAgents} byTask={byTask} onToggleTask={toggleByTask} onSelect={select} selPane={agent?.pane} />
   const tasksPane = <TasksColumn proj={proj} dir={dir} reload={projPoll.reload} />
+  const workflowsPane = <WorkflowsPane dir={dir ?? ""} />
   const memoryPane = <MemoryPage dir={dir ?? ""} compact={state?.compact} />
   const chatPane = agent ? <AgentView key={agent.pane} agent={agent} project={proj} />
     : routeAgent ? state ? <ChatEmpty className="p-6 text-muted-foreground">Agent not found. <a href="#/" className="text-foreground underline">Home</a></ChatEmpty> : null
@@ -214,8 +216,8 @@ export default function App() {
   let main
   const extPanes = Object.fromEntries((exts ?? []).map(e => [extId(e.name), <CustomPane key={e.name} info={e} reload={() => void extPoll.reload()} />]))
   if (home) main = <HomeLayout saved={shown} onChange={changePanes} onRemove={removeFromLayout} compact={state?.compact} tab={phoneTab} onTab={setPhoneTab} tabSlot={tabSlot}
-    panes={{ agents: agentsPane, usage: usagePane, chat: chatPane, tasks: tasksPane, memory: memoryPane, ...extPanes }} />
-  else if (route.page === "pane") main = maxed(route.pane, extName(route.pane) ? extPanes[route.pane] ?? <div className="p-6 text-sm text-muted-foreground">{exts ? "No custom pane by that name." : null}</div> : route.pane === "usage" ? usagePane : route.pane === "chat" ? chatPane : route.pane === "memory" ? memoryPane : route.pane === "agents" ? agentsPane : tasksPane)
+    panes={{ agents: agentsPane, usage: usagePane, chat: chatPane, tasks: tasksPane, memory: memoryPane, workflows: workflowsPane, ...extPanes }} />
+  else if (route.page === "pane") main = maxed(route.pane, extName(route.pane) ? extPanes[route.pane] ?? <div className="p-6 text-sm text-muted-foreground">{exts ? "No custom pane by that name." : null}</div> : route.pane === "usage" ? usagePane : route.pane === "chat" ? chatPane : route.pane === "memory" ? memoryPane : route.pane === "workflows" ? workflowsPane : route.pane === "agents" ? agentsPane : tasksPane)
   else if (route.page === "agents") main = withAgents(minimizable("agents", <AgentsPage key={dir} dir={dir} onDirty={setUnsaved} />))
   else if (route.page === "flows") main = maxed("workflows", <WorkflowsPage key={dir + rawRoute} dir={dir} initial={route.name} onDirty={setUnsaved} />)
   else if (route.page === "run") main = maxed("workflows", <RunPage key={(runDir ?? dir) + route.ticket} dir={runDir ?? dir} id={route.ticket} />)

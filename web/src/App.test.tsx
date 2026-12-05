@@ -63,7 +63,7 @@ test("desktop home has the agents, usage, chat and tasks panes, and the header h
   desktop()
   render(<App />)
   expect(Array.from(document.querySelectorAll("[data-pane]"), p => p.getAttribute("data-pane"))).toEqual(["agents", "usage", "chat"])
-  expect(screen.getByRole("tablist", { name: "Tasks or workflows" })).toBeTruthy()
+  expect(screen.queryByRole("tablist", { name: "Tasks or workflows" })).toBeNull() // Workflows is a pane of its own
   expect(screen.getByText("Pick an agent")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Agents" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Workflows" })).toBeNull()
@@ -147,8 +147,6 @@ test("desktop pane headers maximize, and the maximized page minimizes back from 
   desktop()
   render(<App />)
   for (const id of ["agents", "usage", "chat", "tasks"]) expect(screen.getByRole("link", { name: `Maximize ${id} pane` }).getAttribute("href")).toBe(`#/pane/${id}`)
-  fireEvent.click(screen.getByRole("tab", { name: "workflows" }))
-  expect(screen.getByRole("link", { name: "Maximize workflows pane" }).getAttribute("href")).toBe("#/pane/workflows")
   for (const id of ["agents", "usage", "chat", "tasks", "workflows"]) {
     cleanup()
     location.hash = `#/pane/${id}`
@@ -196,14 +194,12 @@ test("phone: selecting an agent switches to the Chat tab", () => {
   expect(screen.getByTestId("agent-view").textContent).toBe("%1")
 })
 
-test("a wide Tasks column renders the board; its Workflows tab replaces it", () => {
+test("a wide Tasks column renders the board", () => {
   desktop()
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1400)
   render(<App />)
   expect(screen.getByTestId("board")).toBeTruthy()
-  fireEvent.click(screen.getByRole("tab", { name: "workflows" }))
-  expect(screen.queryByTestId("board")).toBeNull()
-  expect(screen.getByRole("tab", { name: "workflows" }).getAttribute("aria-selected")).toBe("true")
+  expect(screen.queryByRole("tab", { name: "workflows" })).toBeNull()
 })
 
 test("opening an agent makes its project the remembered one", () => {

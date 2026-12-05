@@ -18,10 +18,10 @@ export type Rect = { left: number; top: number; width: number; height: number }
 export type Path = number[]
 
 // Built-in panes. Memory is opt-in from the pane menu, so the default layout keeps its four panes.
-export const PANES: PaneId[] = ["agents", "usage", "chat", "tasks", "memory"]
+export const PANES: PaneId[] = ["agents", "usage", "chat", "tasks", "memory", "workflows"]
 // The four panes every saved layout before Memory held; older layouts are read against these.
 const LEGACY: PaneId[] = ["agents", "usage", "chat", "tasks"]
-export const TITLES: Record<string, string> = { agents: "Agents", usage: "Usage", chat: "Chat", tasks: "Tasks", memory: "Memory" }
+export const TITLES: Record<string, string> = { agents: "Agents", usage: "Usage", chat: "Chat", tasks: "Tasks", memory: "Memory", workflows: "Workflows" }
 export const extId = (name: string) => `ext:${name}`
 // extName is the custom pane's name, or undefined for a built-in (or anything else).
 export const extName = (id: PaneId) => (/^ext:[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id) ? id.slice(4) : undefined)
@@ -30,7 +30,7 @@ export const DEFAULT_LAYOUT: Split = {
   axis: "x", sizes: [0.22, 0.43, 0.35],
   children: [{ axis: "y", sizes: [0.65, 0.35], children: ["agents", "usage"] }, "chat", "tasks"],
 }
-const MIN_WIDTH: Record<string, number> = { agents: 220, usage: 220, chat: 220, tasks: 280, memory: 280 }
+const MIN_WIDTH: Record<string, number> = { agents: 220, usage: 220, chat: 220, tasks: 280, memory: 280, workflows: 280 }
 const minWidth = (id: PaneId) => MIN_WIDTH[id] ?? 220
 export const MIN_HEIGHT = 128
 export const SHUT_HEIGHT = 32 // the reopen button of a shut Usage
