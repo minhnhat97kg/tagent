@@ -178,7 +178,7 @@ export function GazeCamera({ frame }: { frame: RefObject<HTMLIFrameElement | nul
   const dot = DOTS[step]!
   return <>
     <div ref={box} className="pointer-events-none absolute inset-0 z-10">
-      <div className="pointer-events-auto absolute right-2 top-2 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md border bg-background/90 p-1 shadow-sm backdrop-blur">
+      <div className="pointer-events-auto absolute right-2 top-12 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md border bg-background/90 p-1 shadow-sm backdrop-blur">
         <Button size="xs" variant={on ? "outline" : "default"} onClick={toggle} title="Use the camera to make the avatar look at you">{on ? "Camera off" : "Look at me"}</Button>
         {on && !calibrating && <>
           <Button size="xs" variant="outline" onClick={beginCalibration} title="Move your head toward five dots so the avatar can follow it">Calibrate</Button>
