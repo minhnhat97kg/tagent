@@ -121,6 +121,13 @@ function clean(s) {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/\s+/g, " ").trim()
 }
+// The parent page runs the speech engine (its iframe is sandboxed without allow-same-origin, so it cannot) and
+// posts the final transcript here; only a message from the parent frame counts.
+const VOICE_MAX = 2000
+function voiceText(d) {
+  if (!d || d.tagent !== "voice" || typeof d.text !== "string") return ""
+  return d.text.trim().slice(0, VOICE_MAX)
+}
 // pure:end
 
 // ---- bubble and images ----
@@ -181,12 +188,14 @@ const clock = new THREE.Clock()
 // idle life: glance around, and now and then play a gesture
 let look = { x: 0, y: 0 }, lookNow = { x: 0, y: 0 }, nextLook = 1, gesture = null, gestureT = 0, nextGesture = 4
 // The parent page detects the user's face and posts {tagent:"gaze",x,y}: x=+1 right, y=+1 up as the user sees it.
+// It also posts {tagent:"voice",text} when the mic got a final transcript; that goes through the same send path.
 // Only a message from the parent frame counts, and a stale face (2 s) returns the avatar to its idle gaze.
 const GAZE_STALE = 2000, K_X = 0.5, K_Y = 0.3 // head turn for x/y=1
 let seenFace = null, faceLook = false
 addEventListener("message", e => {
   if (e.source !== window.parent) return
   const d = e.data
+  if (d?.tagent === "voice") { const text = voiceText(d); if (text) send(text); return }
   if (!d || d.tagent !== "gaze" || !Number.isFinite(d.x) || !Number.isFinite(d.y)) return
   seenFace = { x: Math.max(-1, Math.min(1, d.x)), y: Math.max(-1, Math.min(1, d.y)), at: performance.now() }
 })
@@ -281,7 +290,10 @@ let muted = false, q = Promise.resolve(), audio = null, rate = 1, amp = null, l2
 // Voices are synthesized on the server (an iPad cannot run Kokoro, and mutes the browser voice): see examples/panes/tts.
 // VIET only picks the language of the browser voice, the fallback.
 const VIET = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/i
-const hush = () => { speechSynthesis.cancel(); audio?.stop(); audio?.onended?.() }
+// The parent page runs the mic, and must not record while this pane speaks: tell it each transition of `speaking`.
+const tellSpeaking = on => window.parent.postMessage({ tagent: "avatar-speaking", on }, "*") // the pane's origin is opaque
+// cancel() does not reliably fire onended, so hush() clears the flag too; otherwise the mic would stay paused.
+const hush = () => { speechSynthesis.cancel(); audio?.stop(); audio?.onended?.(); if (speaking) { speaking = false; tellSpeaking(false) } }
 // browsers only let audio start after a click or key press in this frame; resume on each one
 let actx = new AudioContext()
 if (navigator.audioSession) navigator.audioSession.type = "playback" // iOS: Web Audio is silent in silent mode otherwise
@@ -318,9 +330,9 @@ function say(raw) {
     bubble(spoken) // when its turn comes: all chunks arrive at once, the last one would hide the rest
     const syl = visemes(spoken)
     let timer, done = false
-    const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true; feel = tag; cue = tag }
+    const start = () => { clearTimeout(timer); line = syl; lineT = 0; speaking = true; tellSpeaking(true); feel = tag; cue = tag }
     // idempotent: hush() and the fallback timer may end a clip whose onended fires later
-    const end = () => { if (done) return; done = true; clearTimeout(timer); audio?.stop(); speaking = false; rate = 1; audio = null; amp = null; fadeBubble(); res() }
+    const end = () => { if (done) return; done = true; clearTimeout(timer); audio?.stop(); speaking = false; tellSpeaking(false); rate = 1; audio = null; amp = null; fadeBubble(); res() }
     // muted, or the browser never starts the voice (no user gesture yet, no voice): mouth the text silently
     const silent = () => { start(); timer = setTimeout(end, ((syl.at(-1)?.t || 0) + SYL) * 1000) }
     if (muted || !("speechSynthesis" in window)) return silent() // no server voice, so never wait for its clip
@@ -483,12 +495,13 @@ async function poll() {
   }
 }
 // a sandboxed pane (allow-scripts only) never gets a form submit: the browser blocks it before the submit event, so Send is a button click and Enter in the field
-const send = async () => {
-  const text = $("q").value.trim(); if (!text || !agentPane) return
-  $("q").value = ""; hush(); $("imgs").replaceChildren(); bubble("…")
-  try { await api("/api/pane/send", { method: "POST", body: { pane: agentPane, data: text } }) } catch (err) { st("gửi lỗi: " + err.message); bubble("Không gửi được."); fadeBubble(3000); if (/not an agent pane/.test(err.message)) poll() }
+const send = async (text = $("q").value) => {
+  const t = String(text || "").trim(); if (!t || !agentPane) return
+  if (t === $("q").value.trim()) $("q").value = "" // typed text leaves its field; a voice line was never in it
+  hush(); $("imgs").replaceChildren(); bubble("…")
+  try { await api("/api/pane/send", { method: "POST", body: { pane: agentPane, data: t } }) } catch (err) { st("gửi lỗi: " + err.message); bubble("Không gửi được."); fadeBubble(3000); if (/not an agent pane/.test(err.message)) poll() }
 }
-$("go").onclick = send
+$("go").onclick = () => send()
 $("q").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); send() } }
 $("file").onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f)) }
 

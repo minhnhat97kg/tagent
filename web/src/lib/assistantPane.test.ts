@@ -3,10 +3,11 @@ import html from "../../../examples/panes/assistant.html?raw"
 
 // The pane keeps its text helpers between these markers, away from the DOM, so they can be tested here.
 const block = html.slice(html.indexOf("// pure:start"), html.indexOf("// pure:end"))
-const pane = new Function(`${block}\nreturn { images, face, clean }`)() as {
+const pane = new Function(`${block}\nreturn { images, face, clean, voiceText }`)() as {
   images: (text: string) => { src: string; alt: string; remote: boolean }[]
   face: (text: string) => string | null
   clean: (text: string) => string
+  voiceText: (data: unknown) => string
 }
 
 test("extracts images", () => {
@@ -42,4 +43,14 @@ test("picks face by precedence", () => {
   expect(pane.face("Sao??")).toBe("huh")
   expect(pane.face("Bạn khỏe không?")).toBeNull()
   expect(pane.face("Ổn thôi.")).toBeNull()
+})
+
+test("takes a voice line from the parent, and only a text one", () => {
+  expect(pane.voiceText({ tagent: "voice", text: "  xin chào em  " })).toBe("xin chào em")
+  expect(pane.voiceText({ tagent: "voice", text: "   " })).toBe("")
+  expect(pane.voiceText({ tagent: "voice", text: 42 })).toBe("")
+  expect(pane.voiceText({ tagent: "voice" })).toBe("")
+  expect(pane.voiceText({ tagent: "gaze", x: 1, y: 1 })).toBe("")
+  expect(pane.voiceText(null)).toBe("")
+  expect(pane.voiceText({ tagent: "voice", text: "a".repeat(2500) })).toHaveLength(2000)
 })
