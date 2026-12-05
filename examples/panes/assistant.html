@@ -174,7 +174,7 @@ cam.position.set(0, 1.35, 1.1)
 scene.add(new THREE.DirectionalLight(0xffffff, Math.PI), new THREE.AmbientLight(0xffffff, 0.6))
 let vrm = null, mouth = {}, speaking = false, nextBlink = 2, blink = 0
 const resize = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix() }
-addEventListener("resize", resize); resize()
+addEventListener("resize", () => { resize(); frameAvatar() }); resize()
 
 function loadVRM(url) {
   const l = new GLTFLoader(); l.register(p => new VRMLoaderPlugin(p))
@@ -193,9 +193,13 @@ function loadVRM(url) {
 let skel = null, boneView = false
 function frameAvatar() {
   if (!vrm) return
-  if (!boneView) { // head and shoulders
+  if (!boneView) { // head to chest, the head bone sits at the jaw: 0.7 m tall, 0.6 m wide, whatever the pane's aspect
     const head = vrm.humanoid.getNormalizedBoneNode("head")?.getWorldPosition(new THREE.Vector3())
-    if (head) { cam.position.set(0, head.y, 1.1); cam.lookAt(0, head.y - 0.02, 0) }
+    if (head) {
+      const t = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), cy = head.y - 0.05
+      const dist = Math.max(0.7 / 2 / t, 0.6 / 2 / (t * cam.aspect))
+      cam.position.set(0, cy, dist); cam.lookAt(0, cy, 0)
+    }
     return
   }
   const box = new THREE.Box3().setFromObject(vrm.scene), c = box.getCenter(new THREE.Vector3())
