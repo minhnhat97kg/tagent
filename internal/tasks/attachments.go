@@ -27,6 +27,9 @@ type TicketAttachment struct {
 	root      string
 }
 
+// OpenConfined opens name under root with the same confinement as a ticket attachment.
+func OpenConfined(root, name string) (*os.File, error) { return confinedFile(root, name) }
+
 // confinedFile opens name under root. Symlinks above root are resolved once by
 // resolveRoot; every component below root must be a non-symlink.
 func confinedFile(root, name string) (*os.File, error) {

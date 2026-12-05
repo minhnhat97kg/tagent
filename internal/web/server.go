@@ -84,6 +84,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /api/config", s.settings)
 	mux.HandleFunc("POST /api/config", s.settings)
 	mux.HandleFunc("POST /api/tts", s.tts)
+	mux.HandleFunc("GET /api/media", s.media)
 	mux.HandleFunc("GET /api/ext", s.extList)
 	mux.HandleFunc("POST /api/ext", s.extCreate)
 	mux.HandleFunc("DELETE /api/ext/{name}", s.extDelete)
